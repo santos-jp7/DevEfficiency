@@ -225,6 +225,54 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
     )
 
     register(
+        'cnpj_lookup',
+        {
+            title: 'Consultar CNPJ',
+            description:
+                'Consulta um CNPJ na Receita (via BrasilAPI, a mesma do cadastro de clientes): razão social, nome fantasia, situação, CNAE, e-mail, telefone e endereço (com código IBGE). Aceita com ou sem máscara.',
+            inputSchema: { cnpj: z.string().describe('CNPJ com 14 dígitos, com ou sem pontuação') },
+            annotations: { readOnlyHint: true, openWorldHint: true },
+        },
+        async ({ cnpj }: any) => {
+            const raw = String(cnpj || '').replace(/\D/g, '')
+            if (raw.length !== 14) return errorResult('Informe um CNPJ com 14 dígitos.')
+            try {
+                const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${raw}`, { signal: AbortSignal.timeout(15000) })
+                if (res.status === 404) return errorResult(`CNPJ ${raw} não encontrado.`)
+                if (!res.ok) return errorResult(`Falha na consulta do CNPJ (HTTP ${res.status}).`)
+                const d: any = await res.json()
+                const summary = {
+                    cnpj: raw,
+                    razao_social: d.razao_social || null,
+                    nome_fantasia: d.nome_fantasia || null,
+                    situacao: d.descricao_situacao_cadastral || null,
+                    data_inicio_atividade: d.data_inicio_atividade || null,
+                    natureza_juridica: d.natureza_juridica || null,
+                    porte: d.porte || null,
+                    opcao_pelo_simples: d.opcao_pelo_simples ?? null,
+                    cnae_principal: d.cnae_fiscal ? `${d.cnae_fiscal} - ${d.cnae_fiscal_descricao || ''}`.trim() : null,
+                    email: d.email || null,
+                    telefone: d.ddd_telefone_1 || null,
+                    endereco: {
+                        street_name: d.logradouro || '',
+                        number: d.numero || '',
+                        complement: d.complemento || '',
+                        district: d.bairro || '',
+                        city: d.municipio || '',
+                        state: d.uf || '',
+                        zip: String(d.cep || '').replace(/\D/g, ''),
+                        ibge: String(d.codigo_municipio_ibge || ''),
+                    },
+                    socios: (d.qsa || []).map((s: any) => ({ nome: s.nome_socio, qualificacao: s.qualificacao_socio })),
+                }
+                return { content: [{ type: 'text', text: JSON.stringify(summary) }] }
+            } catch (e: any) {
+                return errorResult(`Não foi possível consultar o CNPJ: ${e.message}`)
+            }
+        },
+    )
+
+    register(
         'crm_opportunity_stage',
         {
             title: 'CRM: mudar etapa da oportunidade',
