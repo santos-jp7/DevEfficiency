@@ -5,7 +5,8 @@ import Client from './Client'
 import Subscription from './Subscription'
 import BitdefenderLicenseType from './BitdefenderLicenseType'
 
-export const BITDEFENDER_LICENSE_STATUSES = ['Ativa', 'Suspensa', 'Expirada', 'Cancelada'] as const
+// Disponível = licença comprada e guardada ("em estoque") para ativar quando a atual vencer (ex.: 36 + 12 meses).
+export const BITDEFENDER_LICENSE_STATUSES = ['Ativa', 'Disponível', 'Suspensa', 'Expirada', 'Cancelada'] as const
 export type BitdefenderLicenseStatus = (typeof BITDEFENDER_LICENSE_STATUSES)[number]
 
 // Licença Bitdefender de um cliente. "quantity" é o que foi contratado; "used" o que está em uso
@@ -18,7 +19,12 @@ class BitdefenderLicense extends Model<InferAttributes<BitdefenderLicense>, Infe
     declare used: CreationOptional<number>
     declare status: CreationOptional<BitdefenderLicenseStatus>
     declare startsAt: CreationOptional<string | null>
-    declare expiresAt: string
+    // Vazio enquanto a licença está Disponível (ainda não ativada); calculado na ativação por duration_months.
+    declare expiresAt: CreationOptional<string | null>
+    // Vigência em meses (12, 24, 36...), usada para calcular o vencimento ao ativar.
+    declare duration_months: CreationOptional<number | null>
+    // Quando a licença Disponível foi ativada.
+    declare activatedAt: CreationOptional<Date | null>
     declare auto_renew: CreationOptional<boolean>
     declare notes: CreationOptional<string | null>
 
@@ -48,7 +54,9 @@ BitdefenderLicense.init(
         used: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
         status: { type: DataTypes.ENUM(...BITDEFENDER_LICENSE_STATUSES), allowNull: false, defaultValue: 'Ativa' },
         startsAt: { type: DataTypes.DATEONLY, allowNull: true },
-        expiresAt: { type: DataTypes.DATEONLY, allowNull: false },
+        expiresAt: { type: DataTypes.DATEONLY, allowNull: true },
+        duration_months: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+        activatedAt: { type: DataTypes.DATE, allowNull: true },
         auto_renew: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
         notes: { type: DataTypes.TEXT, allowNull: true },
         source: { type: DataTypes.ENUM('Manual', 'GravityZone'), allowNull: false, defaultValue: 'Manual' },

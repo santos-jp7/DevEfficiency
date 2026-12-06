@@ -44,3 +44,11 @@ test('disponíveis e gravidade', () => {
     assert.strictEqual(s.gravidadeOf(45), 'Médio')
     assert.strictEqual(s.gravidadeOf(90), 'Baixo')
 })
+
+test('vigência e início sugerido para licença disponível', () => {
+    assert.strictEqual(s.expiryFor('2027-01-01', 36), '2029-12-31')
+    assert.strictEqual(s.expiryFor('2027-01-31', 1), '2027-02-27')
+    assert.strictEqual(s.suggestedStart('2027-05-10', '2026-12-06'), '2027-05-11')
+    assert.strictEqual(s.suggestedStart('2026-11-01', '2026-12-06'), '2026-12-06')
+    assert.strictEqual(s.suggestedStart(null, '2026-12-06'), '2026-12-06')
+})

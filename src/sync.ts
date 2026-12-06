@@ -138,6 +138,7 @@ async function syncModels(): Promise<true> {
     // Módulo Bitdefender: tabelas sempre criadas (vazias não atrapalham); o uso é ligado por bitdefender_enabled.
     await BitdefenderLicenseType.sync({ alter: { drop: false } })
     await BitdefenderLicense.sync({ alter: { drop: false } })
+    await ensureEnumValues('bitdefender_licenses', 'status', ['Disponível'])
     await Ticket.sync({ alter: { drop: false } })
     await BitdefenderAlert.sync({ alter: { drop: false } })
     await TicketMessage.sync({ alter: { drop: false } })

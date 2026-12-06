@@ -55,7 +55,8 @@
                 <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Ativas</small><h5 class="mb-0">{{summary.totals.active}}</h5></div></div>
                 <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Contratadas</small><h5 class="mb-0">{{summary.totals.quantity}}</h5></div></div>
                 <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Em uso</small><h5 class="mb-0">{{summary.totals.used}}</h5></div></div>
-                <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Disponíveis</small><h5 class="mb-0 text-success">{{summary.totals.available}}</h5></div></div>
+                <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Livres (não usadas)</small><h5 class="mb-0 text-success">{{summary.totals.available}}</h5></div></div>
+                <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Disponíveis p/ ativar</small><h5 class="mb-0 text-primary">{{summary.totals.stock}}</h5></div></div>
                 <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Vencem em 30 dias</small><h5 class="mb-0 text-danger">{{summary.totals.expiring_30}}</h5></div></div>
                 <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Vencem em 90 dias</small><h5 class="mb-0 text-warning">{{summary.totals.expiring_90}}</h5></div></div>
                 <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Expiradas</small><h5 class="mb-0">{{summary.totals.expired}}</h5></div></div>
@@ -69,17 +70,18 @@
             <!-- Por cliente -->
             <div v-if="tab === 'clients'" class="table-responsive">
                 <table class="table table-striped border">
-                    <thead><tr><th>Cliente</th><th>Licenças ativas</th><th>Contratadas</th><th>Em uso</th><th>Disponíveis</th><th>Próximo vencimento</th><th>A vencer (90d)</th><th></th></tr></thead>
+                    <thead><tr><th>Cliente</th><th>Licenças ativas</th><th>Contratadas</th><th>Em uso</th><th>Livres</th><th>Disponíveis p/ ativar</th><th>Próximo vencimento</th><th>A vencer (90d)</th><th></th></tr></thead>
                     <tbody>
                         <tr v-for="c in summary.clients">
                             <td><a :href="'../clients/i?id=' + c.ClientId">{{c.name}}</a></td>
                             <td>{{c.active}} / {{c.licenses}}</td><td>{{c.quantity}}</td><td>{{c.used}}</td>
                             <td :class="c.available === 0 && c.quantity ? 'text-danger fw-bold' : 'text-success'">{{c.available}}</td>
+                            <td><span v-if="c.stock" class="badge bg-primary">{{c.stock}}<span v-if="c.stock_months"> · {{c.stock_months}} meses</span></span><span v-else>-</span></td>
                             <td>{{c.next_expiration ? fmt(c.next_expiration) : '-'}}</td>
                             <td><span v-if="c.expiring_90" class="badge bg-warning text-dark">{{c.expiring_90}}</span></td>
                             <td><a href="#" @click.prevent="filterClient(c.ClientId)">ver licenças <i class="fa-solid fa-arrow-right"></i></a></td>
                         </tr>
-                        <tr v-if="!summary.clients || !summary.clients.length"><td colspan="8" class="text-muted">Nenhuma licença cadastrada.</td></tr>
+                        <tr v-if="!summary.clients || !summary.clients.length"><td colspan="9" class="text-muted">Nenhuma licença cadastrada.</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -92,7 +94,7 @@
                         <option v-for="c in clients" :value="c.id">{{c.name}}</option>
                     </select>
                     <select class="form-select form-select-sm w-auto" v-model="filters.status" @change="loadLicenses">
-                        <option value="">Todos os status</option><option>Ativa</option><option>Suspensa</option><option>Expirada</option><option>Cancelada</option>
+                        <option value="">Todos os status</option><option>Ativa</option><option>Disponível</option><option>Suspensa</option><option>Expirada</option><option>Cancelada</option>
                     </select>
                     <select class="form-select form-select-sm w-auto" v-model="filters.BitdefenderLicenseTypeId" @change="loadLicenses">
                         <option value="">Todos os tipos</option><option v-for="t in types" :value="t.id">{{t.name}}</option>
@@ -104,21 +106,23 @@
                 </div>
                 <div class="table-responsive">
                     <table class="table border">
-                        <thead><tr><th>#</th><th>Cliente</th><th>Tipo / descrição</th><th>Qtd.</th><th>Em uso</th><th>Disp.</th><th>Status</th><th>Vencimento</th><th>Origem</th><th></th></tr></thead>
+                        <thead><tr><th>#</th><th>Cliente</th><th>Tipo / descrição</th><th>Qtd.</th><th>Em uso</th><th>Livres</th><th>Status</th><th>Vencimento</th><th>Origem</th><th></th></tr></thead>
                         <tbody>
                             <tr v-for="l in licenses" :class="l.status === 'Ativa' ? 'u-' + l.urgency : ''">
                                 <td>{{l.id}}</td>
                                 <td>{{l.Client && l.Client.name}}</td>
                                 <td><b>{{l.BitdefenderLicenseType && l.BitdefenderLicenseType.name}}</b><div class="small text-muted">{{l.description}}</div></td>
                                 <td>{{l.quantity}}</td><td>{{l.used}}</td><td>{{l.available}}</td>
-                                <td>{{l.status}}<span v-if="l.auto_renew" class="badge bg-info ms-1" title="Renovação automática: sem alertas">auto</span></td>
-                                <td class="text-nowrap">{{fmt(l.expiresAt)}}<div class="small" v-if="l.status === 'Ativa'">{{l.days_left > 0 ? l.days_left + ' dia(s)' : 'vencida'}}</div></td>
+                                <td><span :class="l.status === 'Disponível' ? 'badge bg-primary' : ''">{{l.status}}</span>
+                                    <div class="small text-muted" v-if="l.duration_months">{{l.duration_months}} meses</div><span v-if="l.auto_renew" class="badge bg-info ms-1" title="Renovação automática: sem alertas">auto</span></td>
+                                <td class="text-nowrap">{{l.expiresAt ? fmt(l.expiresAt) : 'ao ativar'}}<div class="small" v-if="l.status === 'Ativa' && l.expiresAt">{{l.days_left > 0 ? l.days_left + ' dia(s)' : 'vencida'}}</div></td>
                                 <td><small>{{l.source}}</small>
                                     <i v-if="l.gravityzone_last_error" class="fa-solid fa-triangle-exclamation text-danger" :title="'Erro na sincronização: ' + l.gravityzone_last_error"></i></td>
                                 <td class="text-nowrap">
                                     <button class="btn btn-sm btn-outline-dark" title="Detalhes / chamados" @click="openDetail(l)"><i class="fa-solid fa-eye"></i></button>
                                     <button class="btn btn-sm btn-outline-dark" title="Editar" @click="openLicense(l)"><i class="fa-solid fa-pen"></i></button>
-                                    <button class="btn btn-sm btn-outline-success" title="Renovar" @click="openRenew(l)"><i class="fa-solid fa-arrows-rotate"></i></button>
+                                    <button v-if="l.status === 'Disponível'" class="btn btn-sm btn-primary" title="Ativar" @click="openActivate(l)"><i class="fa-solid fa-play"></i></button>
+                                    <button v-else class="btn btn-sm btn-outline-success" title="Renovar" @click="openRenew(l)"><i class="fa-solid fa-arrows-rotate"></i></button>
                                 </td>
                             </tr>
                             <tr v-if="!licenses.length"><td colspan="10" class="text-muted">Nenhuma licença encontrada.</td></tr>
@@ -177,10 +181,12 @@
                     <div class="col-md-3"><label class="form-label">Quantidade *</label><input type="number" min="1" class="form-control" v-model.number="form.quantity" /></div>
                     <div class="col-md-3"><label class="form-label">Em uso</label><input type="number" min="0" class="form-control" v-model.number="form.used" /></div>
                     <div class="col-md-3"><label class="form-label">Início</label><input type="date" class="form-control" v-model="form.startsAt" /></div>
-                    <div class="col-md-3"><label class="form-label">Vencimento *</label><input type="date" class="form-control" v-model="form.expiresAt" /></div>
+                    <div class="col-md-3"><label class="form-label">Vencimento {{form.status === 'Disponível' ? '' : '*'}}</label><input type="date" class="form-control" v-model="form.expiresAt" :disabled="form.status === 'Disponível'" /></div>
                     <div class="col-md-4"><label class="form-label">Status</label>
-                        <select class="form-select" v-model="form.status"><option>Ativa</option><option>Suspensa</option><option>Expirada</option><option>Cancelada</option></select></div>
-                    <div class="col-md-8"><label class="form-label">Chave da licença</label><input class="form-control" v-model="form.license_key" /></div>
+                        <select class="form-select" v-model="form.status"><option>Ativa</option><option>Disponível</option><option>Suspensa</option><option>Expirada</option><option>Cancelada</option></select></div>
+                    <div class="col-md-3"><label class="form-label">Vigência (meses){{form.status === 'Disponível' ? ' *' : ''}}</label><input type="number" min="1" max="120" class="form-control" v-model.number="form.duration_months" placeholder="12, 36..." /></div>
+                    <div class="col-md-12 small text-muted" v-if="form.status === 'Disponível'">Disponível = licença comprada e guardada para ativar quando a atual vencer. Não gera alertas; o vencimento é calculado ao ativar (início + vigência).</div>
+                    <div class="col-md-5"><label class="form-label">Chave da licença</label><input class="form-control" v-model="form.license_key" /></div>
                     <div class="col-md-6"><label class="form-label">ID da empresa no GravityZone</label><input class="form-control" v-model="form.gravityzone_company_id" placeholder="companyId (para sincronizar)" /></div>
                     <div class="col-md-6 d-flex align-items-end"><label class="form-check-label"><input type="checkbox" class="form-check-input" v-model="form.auto_renew" /> Renovação automática (não gera alertas)</label></div>
                     <div class="col-md-12"><label class="form-label">Observações</label><textarea class="form-control" rows="2" v-model="form.notes"></textarea></div>
@@ -205,6 +211,19 @@
             <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success" @click="saveRenew">Renovar</button></div>
         </div></div></div>
 
+        <!-- Modal ativar -->
+        <div class="modal fade" id="activateModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">Ativar licença #{{activation.id}}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted" v-if="activation.current">Sucede a licença #{{activation.current.id}} ({{activation.current.status}}, vence em {{fmt(activation.current.expiresAt)}}).</p>
+                <p class="small text-muted" v-else>Nenhuma licença atual deste cliente/tipo: início sugerido hoje.</p>
+                <label class="form-label">Início</label><input type="date" class="form-control mb-2" v-model="activation.startsAt" @change="recalcActivation" />
+                <label class="form-label">Vencimento <small class="text-muted" v-if="activation.duration_months">({{activation.duration_months}} meses)</small></label>
+                <input type="date" class="form-control" v-model="activation.expiresAt" />
+            </div>
+            <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary" @click="saveActivate">Ativar</button></div>
+        </div></div></div>
+
         <!-- Modal tipo -->
         <div class="modal fade" id="typeModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
             <div class="modal-header"><h5 class="modal-title">{{typeForm.id ? 'Editar tipo' : 'Novo tipo de licença'}}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
@@ -226,7 +245,7 @@
             <div class="modal-header"><h5 class="modal-title">Licença #{{detail.id}} — {{detail.Client && detail.Client.name}}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <div class="modal-body" v-if="detail.id">
                 <p class="mb-1"><b>{{detail.BitdefenderLicenseType && detail.BitdefenderLicenseType.name}}</b> {{detail.description}}</p>
-                <p class="small">Uso: {{detail.used}} de {{detail.quantity}} ({{detail.available}} disponíveis) · Vence em {{fmt(detail.expiresAt)}} ({{detail.days_left}} dias) · {{detail.status}}
+                <p class="small">Uso: {{detail.used}} de {{detail.quantity}} ({{detail.available}} livres) · <span v-if="detail.expiresAt">Vence em {{fmt(detail.expiresAt)}} ({{detail.days_left}} dias)</span><span v-else>Vigência {{detail.duration_months}} meses, vence ao ativar</span> · {{detail.status}}
                     <span v-if="detail.gravityzone_synced_at"> · GravityZone sincronizado em {{moment(detail.gravityzone_synced_at).format('DD/MM/YYYY HH:mm')}}</span></p>
                 <div class="alert alert-danger py-2 small" v-if="detail.gravityzone_last_error"><b>Erro na última sincronização com o GravityZone:</b> {{detail.gravityzone_last_error}}</div>
 

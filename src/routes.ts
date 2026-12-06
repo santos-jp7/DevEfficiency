@@ -163,6 +163,8 @@ const routes: FastifyPluginCallback = (instance, opts, next) => {
     instance.put('/bitdefender/licenses/:id', bd, bitdefenderController.update as any)
     instance.delete('/bitdefender/licenses/:id', bd, bitdefenderController.destroy as any)
     instance.post('/bitdefender/licenses/:id/renew', bd, bitdefenderController.renew as any)
+    instance.get('/bitdefender/licenses/:id/activation', bd, bitdefenderController.activationPreview as any)
+    instance.post('/bitdefender/licenses/:id/activate', bd, bitdefenderController.activate as any)
     instance.post('/bitdefender/licenses/:id/tickets', bd, bitdefenderController.openTicket as any)
     instance.get('/bitdefender/notifications', bd, bitdefenderController.notifications as any)
     instance.post('/bitdefender/notifications/read-all', bd, bitdefenderController.readAllNotifications as any)
