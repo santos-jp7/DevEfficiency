@@ -298,7 +298,11 @@ export async function winOpportunity(opportunity: Opportunity, input: WinInput):
 
             const protocol = await Protocol.findOne({ where: { ServiceOrderId: os.id } })
             if (protocol) {
-                await protocol.update({ SellerId, ...((await parseCommissionInput(commission)) as any) })
+                const parsed: any = await parseCommissionInput(commission)
+                // OS nasce sem itens: por comissão, o valor negociado é o que o cliente paga ao fornecedor.
+                if (parsed.billing_mode === 'Comissão' && Number(opportunity.estimated_value) > 0)
+                    parsed.supplier_total = Number(opportunity.estimated_value)
+                await protocol.update({ SellerId, ...parsed })
                 if (input.payment_terms) await saveInstallmentsInput(protocol, { payment_terms: input.payment_terms })
                 ProtocolId = protocol.id
             }
