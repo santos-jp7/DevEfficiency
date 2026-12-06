@@ -113,7 +113,8 @@
                                 <td>{{l.quantity}}</td><td>{{l.used}}</td><td>{{l.available}}</td>
                                 <td>{{l.status}}<span v-if="l.auto_renew" class="badge bg-info ms-1" title="Renovação automática: sem alertas">auto</span></td>
                                 <td class="text-nowrap">{{fmt(l.expiresAt)}}<div class="small" v-if="l.status === 'Ativa'">{{l.days_left > 0 ? l.days_left + ' dia(s)' : 'vencida'}}</div></td>
-                                <td><small>{{l.source}}</small></td>
+                                <td><small>{{l.source}}</small>
+                                    <i v-if="l.gravityzone_last_error" class="fa-solid fa-triangle-exclamation text-danger" :title="'Erro na sincronização: ' + l.gravityzone_last_error"></i></td>
                                 <td class="text-nowrap">
                                     <button class="btn btn-sm btn-outline-dark" title="Detalhes / chamados" @click="openDetail(l)"><i class="fa-solid fa-eye"></i></button>
                                     <button class="btn btn-sm btn-outline-dark" title="Editar" @click="openLicense(l)"><i class="fa-solid fa-pen"></i></button>
@@ -227,6 +228,7 @@
                 <p class="mb-1"><b>{{detail.BitdefenderLicenseType && detail.BitdefenderLicenseType.name}}</b> {{detail.description}}</p>
                 <p class="small">Uso: {{detail.used}} de {{detail.quantity}} ({{detail.available}} disponíveis) · Vence em {{fmt(detail.expiresAt)}} ({{detail.days_left}} dias) · {{detail.status}}
                     <span v-if="detail.gravityzone_synced_at"> · GravityZone sincronizado em {{moment(detail.gravityzone_synced_at).format('DD/MM/YYYY HH:mm')}}</span></p>
+                <div class="alert alert-danger py-2 small" v-if="detail.gravityzone_last_error"><b>Erro na última sincronização com o GravityZone:</b> {{detail.gravityzone_last_error}}</div>
 
                 <div class="d-flex justify-content-between align-items-center"><h6 class="mb-0">Chamados</h6>
                     <a class="btn btn-sm btn-outline-dark" :href="'../tickets/?BitdefenderLicenseId=' + detail.id">ver na base de chamados</a></div>

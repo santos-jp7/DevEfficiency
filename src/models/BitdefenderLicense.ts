@@ -28,6 +28,8 @@ class BitdefenderLicense extends Model<InferAttributes<BitdefenderLicense>, Infe
     declare gravityzone_license_key: CreationOptional<string | null>
     declare gravityzone_synced_at: CreationOptional<Date | null>
     declare gravityzone_payload: CreationOptional<object | null>
+    // Último erro da sincronização (null quando a última deu certo).
+    declare gravityzone_last_error: CreationOptional<string | null>
 
     declare ClientId: ForeignKey<Client['id']>
     declare BitdefenderLicenseTypeId: ForeignKey<BitdefenderLicenseType['id']>
@@ -54,6 +56,7 @@ BitdefenderLicense.init(
         gravityzone_license_key: { type: DataTypes.STRING(128), allowNull: true },
         gravityzone_synced_at: { type: DataTypes.DATE, allowNull: true },
         gravityzone_payload: { type: DataTypes.JSON, allowNull: true },
+        gravityzone_last_error: { type: DataTypes.STRING(500), allowNull: true },
         createdAt: DataTypes.DATE,
         updatedAt: DataTypes.DATE,
     },

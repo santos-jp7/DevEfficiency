@@ -79,7 +79,7 @@ new Vue({
             this.saving = true
             try {
                 const body = Object.assign({}, this.form)
-                ;['Client', 'BitdefenderLicenseType', 'days_left', 'available', 'urgency', 'gravityzone_payload'].forEach((k) => delete body[k])
+                ;['Client', 'BitdefenderLicenseType', 'days_left', 'available', 'urgency', 'gravityzone_payload', 'gravityzone_last_error'].forEach((k) => delete body[k])
                 if (body.id) await __api__.put('/api/bitdefender/licenses/' + body.id, body)
                 else await __api__.post('/api/bitdefender/licenses', body)
                 this.modal('licenseModal', 'hide')
@@ -176,7 +176,8 @@ new Vue({
         async syncGz() {
             try {
                 const { data } = await __api__.post('/api/bitdefender/gravityzone/sync', {})
-                alert(data.skipped || data.synced + ' licença(s) sincronizada(s)' + (data.errors.length ? ', ' + data.errors.length + ' erro(s)' : '') + '.')
+                const errors = (data.errors || []).map((e) => '• Licença #' + e.id + ': ' + e.message).join('\n')
+                alert(data.skipped || data.synced + ' licença(s) sincronizada(s)' + (errors ? ', ' + data.errors.length + ' erro(s):\n\n' + errors : '.'))
                 await this.reload()
             } catch (err) {
                 this.fail(err)
