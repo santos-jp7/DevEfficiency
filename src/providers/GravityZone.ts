@@ -1,0 +1,76 @@
+import axios from 'axios'
+
+// Cliente da GravityZone Cloud API (JSON-RPC 2.0).
+//   URL:  {gravityzone_api_url}/v1.0/jsonrpc/{serviço}   (ex.: .../licensing, .../companies, .../network)
+//   Auth: Basic base64("<API_KEY>:")  — a chave vem de GRAVITYZONE_API_KEY (Control Center → Minha conta → Chaves API,
+//         com os serviços Licensing, Companies e Network habilitados).
+export class GravityZoneError extends Error {
+    constructor(message: string, public code?: number, public data?: unknown) {
+        super(message)
+    }
+}
+
+export type GzLicenseInfo = {
+    licenseKey?: string
+    expiryDate?: string
+    usedSlots?: number
+    totalSlots?: number
+    reservedSlots?: number
+    manageExchange?: boolean
+    manageEncryption?: boolean
+    [k: string]: unknown
+}
+
+export class GravityZoneClient {
+    private id = 0
+    constructor(private baseUrl: string, private apiKey: string = process.env.GRAVITYZONE_API_KEY || '') {}
+
+    get configured() {
+        return !!this.apiKey && !!this.baseUrl
+    }
+
+    async call<T = any>(service: string, method: string, params: Record<string, unknown> = {}): Promise<T> {
+        if (!this.configured) throw new GravityZoneError('GravityZone não configurado: defina GRAVITYZONE_API_KEY.')
+        const { data } = await axios.post(
+            `${this.baseUrl.replace(/\/$/, '')}/v1.0/jsonrpc/${service}`,
+            { jsonrpc: '2.0', method, params, id: String(++this.id) },
+            {
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Basic ${Buffer.from(`${this.apiKey}:`).toString('base64')}`,
+                },
+                timeout: 30000,
+            },
+        )
+        if (data?.error) throw new GravityZoneError(data.error.data?.details || data.error.message, data.error.code, data.error.data)
+        return data?.result as T
+    }
+
+    // Licença da empresa (cliente) gerenciada. Sem companyId = a própria empresa parceira.
+    getLicenseInfo(companyId?: string) {
+        return this.call<GzLicenseInfo>('licensing', 'getLicenseInfo', companyId ? { companyId } : {})
+    }
+
+    // Uso mensal (licenças mensais / MSP).
+    getMonthlyUsage(targetMonth: string, companyId?: string) {
+        return this.call('licensing', 'getMonthlyUsage', { targetMonth, ...(companyId ? { companyId } : {}) })
+    }
+
+    getCompanyDetails(companyId?: string) {
+        return this.call('companies', 'getCompanyDetails', companyId ? { companyId } : {})
+    }
+
+    findCompaniesByName(nameFilter: string) {
+        return this.call<any[]>('companies', 'findCompaniesByName', { nameFilter })
+    }
+
+    // Empresas filhas da parceira (para vincular empresas do GravityZone aos clientes daqui).
+    getCompaniesList(parentId?: string, page = 1, perPage = 100) {
+        return this.call('network', 'getNetworkInventoryItems', {
+            ...(parentId ? { parentId } : {}),
+            filters: { type: { companies: true } },
+            page,
+            perPage,
+        })
+    }
+}

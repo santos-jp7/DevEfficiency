@@ -47,6 +47,9 @@ import Opportunity from './models/Opportunity'
 import OpportunityStageHistory from './models/OpportunityStageHistory'
 import CrmActivity from './models/CrmActivity'
 import Nfse, { NFSE_STATUSES } from './models/Nfse'
+import BitdefenderLicenseType from './models/BitdefenderLicenseType'
+import BitdefenderLicense from './models/BitdefenderLicense'
+import BitdefenderAlert from './models/BitdefenderAlert'
 
 // O `sync({ alter })` do Sequelize não amplia ENUMs já existentes no MySQL. Quando um valor novo é
 // acrescentado ao model, esta função (idempotente) atualiza a coluna sem mexer em nulidade/default.
@@ -132,7 +135,11 @@ async function syncModels(): Promise<true> {
     await BalanceAdjustment.sync({ alter: { drop: false } })
     await EmailLog.sync({ alter: { drop: false } })
     await ensureEnumValues('email_logs', 'status', ['teste'])
+    // Módulo Bitdefender: tabelas sempre criadas (vazias não atrapalham); o uso é ligado por bitdefender_enabled.
+    await BitdefenderLicenseType.sync({ alter: { drop: false } })
+    await BitdefenderLicense.sync({ alter: { drop: false } })
     await Ticket.sync({ alter: { drop: false } })
+    await BitdefenderAlert.sync({ alter: { drop: false } })
     await TicketMessage.sync({ alter: { drop: false } })
 
     // CRM (depende de cliente, vendedor, fornecedor, OS e protocolo).

@@ -50,6 +50,17 @@ async function seedConfigs(): Promise<void> {
         { type: 'crm_followups_email', value: '', upload: false },
         // Oportunidade aberta sem nenhum movimento (etapa ou atividade) há N dias é sinalizada como parada.
         { type: 'crm_stale_days', value: '7', upload: false },
+        // Módulo de licenças Bitdefender: DESLIGADO por padrão (só aparece para quem ativar).
+        { type: 'bitdefender_enabled', value: 'false', upload: false },
+        // Marcos de alerta antes do vencimento (dias).
+        { type: 'bitdefender_alert_days', value: '90,60,45,30,15,7,3,1', upload: false },
+        // Quem recebe o e-mail do alerta (vazio = mesmo e-mail dos chamados / contas a pagar).
+        { type: 'bitdefender_alert_email', value: '', upload: false },
+        // Abre (ou atualiza) um chamado de renovação na base de chamados a cada alerta.
+        { type: 'bitdefender_alert_ticket', value: 'true', upload: false },
+        // GravityZone Cloud API (a chave fica na variável de ambiente GRAVITYZONE_API_KEY, nunca no banco).
+        { type: 'gravityzone_api_url', value: 'https://cloud.gravityzone.bitdefender.com/api', upload: false },
+        { type: 'gravityzone_sync_enabled', value: 'false', upload: false },
     ]
 
     for (const configData of defaultConfigs) {

@@ -132,6 +132,27 @@
             <div class="mb-3 alert alert-info py-2" v-if="config.type === 'tickets_notify_email'">
                 Quem na equipe é avisado de novo chamado e de resposta do cliente (vários e-mails separados por vírgula).
             </div>
+            <div class="mb-3 alert alert-info py-2" v-if="config.type === 'bitdefender_enabled'">
+                <strong>Módulo de licenças Bitdefender</strong> &mdash; <code>true</code> liga o controle de licenças por cliente
+                (menu Operações → Licenças Bitdefender, cartão na ficha do cliente, alertas e chamados de renovação).
+                <code>false</code> (padrão) esconde tudo e não roda nenhuma rotina.
+            </div>
+            <div class="mb-3 alert alert-info py-2" v-if="config.type === 'bitdefender_alert_days'">
+                Marcos de alerta antes do vencimento, em dias, separados por vírgula. Padrão: <code>90,60,45,30,15,7,3,1</code>.
+                Cada marco dispara uma única vez por licença e vencimento (notificação no sistema, e-mail e chamado).
+            </div>
+            <div class="mb-3 alert alert-info py-2" v-if="config.type === 'bitdefender_alert_email'">
+                Quem recebe o e-mail de licenças a vencer (vários separados por vírgula). Vazio = e-mail de chamados (<code>tickets_notify_email</code>).
+            </div>
+            <div class="mb-3 alert alert-info py-2" v-if="config.type === 'bitdefender_alert_ticket'">
+                <code>true</code>/<code>false</code> &mdash; abre um chamado interno de renovação na base de chamados no primeiro alerta
+                e acrescenta uma nota a ele nos alertas seguintes (sem e-mail ao cliente).
+            </div>
+            <div class="mb-3 alert alert-info py-2" v-if="config.type === 'gravityzone_api_url' || config.type === 'gravityzone_sync_enabled'">
+                Integração GravityZone Cloud API. A chave de API fica na variável de ambiente <code>GRAVITYZONE_API_KEY</code> do servidor
+                (nunca no banco). Com <code>gravityzone_sync_enabled</code> = <code>true</code>, licenças com o ID da empresa do GravityZone
+                têm quantidade, uso e vencimento atualizados uma vez por dia.
+            </div>
             <div class="mb-3 alert alert-info py-2" v-if="config.type === 'subscription_release_days'">
                 <strong>Liberação da cobrança de assinaturas (dias)</strong> &mdash; a cobrança do próximo ciclo é gerada
                 automaticamente quando faltam até N dias para o vencimento. Com 45, assinaturas <em>mensais</em> geram a
