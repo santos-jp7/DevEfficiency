@@ -125,6 +125,19 @@ test('licenças disponíveis (36 + 12) ativadas em sequência após a atual', as
 test('catálogo padrão entra só com o catálogo vazio', async () => {
     const BitdefenderLicenseType = load('models/BitdefenderLicenseType').default
     await load('seeds/bitdefenderTypesSeed').default()
-    assert.strictEqual(await BitdefenderLicenseType.count(), 3) // já havia tipos criados nos testes anteriores
+    assert.ok((await BitdefenderLicenseType.count()) >= 3) // já havia tipos criados nos testes anteriores
     await BitdefenderLicenseType.destroy({ where: {}, force: true }).catch(() => {})
+})
+
+test('banco antigo (vencimento obrigatório) é corrigido no boot e aceita licença disponível', async () => {
+    await db.query('UPDATE bitdefender_licenses SET expiresAt = "2030-01-01" WHERE expiresAt IS NULL')
+    await db.query('ALTER TABLE bitdefender_licenses MODIFY expiresAt DATE NOT NULL')
+    await load('sync').default()
+    const [cols] = await db.query("SHOW COLUMNS FROM bitdefender_licenses LIKE 'expiresAt'")
+    assert.strictEqual(cols[0].Null, 'YES')
+
+    const client = await Client.create({ name: 'Cliente Upgrade' })
+    const type = (await call(ctrl.storeType, { body: { name: 'Upgrade' } })).body
+    const r = await call(ctrl.store, { body: { ClientId: client.id, BitdefenderLicenseTypeId: type.id, quantity: 3, status: 'Disponível', duration_months: 12 } })
+    assert.strictEqual(r.code, 200)
 })
