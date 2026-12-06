@@ -12,6 +12,7 @@ import { bitdefenderSettings, isBitdefenderEnabled } from '../utils/bitdefender/
 import { available, daysUntil, urgencyOf } from '../utils/bitdefender/schedule'
 import { runBitdefenderAlerts } from '../utils/bitdefender/alerts'
 import { syncGravityZone } from '../utils/bitdefender/gravityzone'
+import seedBitdefenderTypes from '../seeds/bitdefenderTypesSeed'
 
 type Req = FastifyRequest<{ Params: { id: string }; Querystring: Record<string, any>; Body: Record<string, any> }>
 
@@ -60,6 +61,7 @@ class bitdefenderController {
 
     // ── Tipos de licença ──────────────────────────────────────
     static async types(req: Req, res: FastifyReply) {
+        await seedBitdefenderTypes()
         const where = req.query.all ? {} : { active: true }
         return res.send(await BitdefenderLicenseType.findAll({ where, order: [['name', 'ASC']] }))
     }

@@ -80,3 +80,10 @@ test('licença por cliente, alertas por marco, chamado único e renovação', as
     run = await alerts.runBitdefenderAlerts({ today })
     assert.strictEqual(run.expired, 1)
 })
+
+test('catálogo padrão entra só com o catálogo vazio', async () => {
+    const BitdefenderLicenseType = load('models/BitdefenderLicenseType').default
+    await load('seeds/bitdefenderTypesSeed').default()
+    assert.strictEqual(await BitdefenderLicenseType.count(), 1) // já havia um tipo criado no teste anterior
+    await BitdefenderLicenseType.destroy({ where: {}, force: true }).catch(() => {})
+})

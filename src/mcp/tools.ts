@@ -202,6 +202,82 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
         },
     )
 
+    // ---------- Licenças Bitdefender (módulo opcional: com bitdefender_enabled != true as chamadas devolvem 404) ----------
+    register(
+        'bitdefender_licenses',
+        {
+            title: 'Licenças Bitdefender',
+            description:
+                'Licenças Bitdefender por cliente. list: filtros em query (ClientId, status=Ativa|Suspensa|Expirada|Cancelada, BitdefenderLicenseTypeId, expiring=dias, q). ' +
+                'get: id (traz alertas e chamados). create: data { ClientId, BitdefenderLicenseTypeId, quantity, used, expiresAt YYYY-MM-DD, description, license_key, startsAt, auto_renew, notes, gravityzone_company_id }. ' +
+                'update: id + data. renew: id + data { expiresAt, quantity?, resolve_ticket? }. open_ticket: id + data { subject, description, gravidade }. ' +
+                'summary: totais e visão por cliente (query.ClientId opcional). Cada licença traz days_left, available e urgency.',
+            inputSchema: {
+                action: z.enum(['list', 'get', 'create', 'update', 'renew', 'open_ticket', 'summary']),
+                id: z.number().int().optional(),
+                query: queryShape,
+                data: dataShape,
+            },
+            annotations: { destructiveHint: false, openWorldHint: false },
+        },
+        async ({ action, id, query, data }: any) => {
+            const base = '/bitdefender/licenses'
+            if (action === 'list') return toResult(await callApi(app, 'GET', base, { query }))
+            if (action === 'summary') return toResult(await callApi(app, 'GET', '/bitdefender/summary', { query }))
+            if (action === 'create') return toResult(await callApi(app, 'POST', base, { body: data || {} }))
+            if (id === undefined) return errorResult(`A ação "${action}" exige id.`)
+            if (action === 'get') return toResult(await callApi(app, 'GET', `${base}/${id}`))
+            if (action === 'update') return toResult(await callApi(app, 'PUT', `${base}/${id}`, { body: data || {} }))
+            if (action === 'renew') return toResult(await callApi(app, 'POST', `${base}/${id}/renew`, { body: data || {} }))
+            return toResult(await callApi(app, 'POST', `${base}/${id}/tickets`, { body: data || {} }))
+        },
+    )
+
+    register(
+        'bitdefender_license_types',
+        {
+            title: 'Tipos de licença Bitdefender',
+            description:
+                'Catálogo de tipos de licença. list (query.all=1 inclui inativos). create/update: data { name, description, sku, unit, gravityzone_product_code, active }.',
+            inputSchema: {
+                action: z.enum(['list', 'create', 'update']),
+                id: z.number().int().optional(),
+                query: queryShape,
+                data: dataShape,
+            },
+            annotations: { destructiveHint: false, openWorldHint: false },
+        },
+        async ({ action, id, query, data }: any) => {
+            const base = '/bitdefender/license-types'
+            if (action === 'list') return toResult(await callApi(app, 'GET', base, { query }))
+            if (action === 'create') return toResult(await callApi(app, 'POST', base, { body: data || {} }))
+            if (id === undefined) return errorResult('A ação "update" exige id.')
+            return toResult(await callApi(app, 'PUT', `${base}/${id}`, { body: data || {} }))
+        },
+    )
+
+    register(
+        'bitdefender_alerts',
+        {
+            title: 'Alertas de vencimento Bitdefender',
+            description:
+                'notifications: alertas não lidos (query.all=1 inclui lidos). read_all: marca todos como lidos. ' +
+                'run: verifica vencimentos agora (idempotente; gera alerta, e-mail e chamado do marco atual). sync_gravityzone: sincroniza com o GravityZone (id opcional = uma licença).',
+            inputSchema: {
+                action: z.enum(['notifications', 'read_all', 'run', 'sync_gravityzone']),
+                id: z.number().int().optional(),
+                query: queryShape,
+            },
+            annotations: { destructiveHint: false, openWorldHint: true },
+        },
+        async ({ action, id, query }: any) => {
+            if (action === 'notifications') return toResult(await callApi(app, 'GET', '/bitdefender/notifications', { query }))
+            if (action === 'read_all') return toResult(await callApi(app, 'POST', '/bitdefender/notifications/read-all'))
+            if (action === 'run') return toResult(await callApi(app, 'POST', '/bitdefender/alerts/run'))
+            return toResult(await callApi(app, 'POST', '/bitdefender/gravityzone/sync', { body: id ? { licenseId: id } : {} }))
+        },
+    )
+
     register(
         'config',
         {
