@@ -81,9 +81,39 @@ test('licença por cliente, alertas por marco, chamado único e renovação', as
     assert.strictEqual(run.expired, 1)
 })
 
+test('licenças disponíveis (36 + 12) ativadas em sequência após a atual', async () => {
+    const client = await Client.create({ name: 'Cliente Estoque' })
+    const type = (await call(ctrl.storeType, { body: { name: 'Premium' } })).body
+    const base = { ClientId: client.id, BitdefenderLicenseTypeId: type.id, quantity: 10 }
+
+    const current = (await call(ctrl.store, { body: { ...base, expiresAt: '2027-03-31' } })).body
+    const bad = await call(ctrl.store, { body: { ...base, status: 'Disponível' } })
+    assert.strictEqual(bad.code, 400) // sem vigência
+    const l36 = (await call(ctrl.store, { body: { ...base, status: 'Disponível', duration_months: 36 } })).body
+    const l12 = (await call(ctrl.store, { body: { ...base, status: 'Disponível', duration_months: 12 } })).body
+    assert.strictEqual(l36.expiresAt ?? null, null)
+
+    const summary = (await call(ctrl.summary, { query: { ClientId: client.id } })).body
+    assert.deepStrictEqual([summary.totals.active, summary.totals.stock, summary.clients[0].stock_months], [1, 2, 48])
+
+    // Disponível não gera alerta e o chamado de renovação cita o estoque.
+    await alerts.runBitdefenderAlerts({ today: '2027-03-11' })
+    assert.strictEqual(await BitdefenderAlert.count({ where: { BitdefenderLicenseId: [l36.id, l12.id] } }), 0)
+    const t = await Ticket.findOne({ where: { BitdefenderLicenseId: current.id } })
+    const msgs = await TicketMessage.findAll({ where: { TicketId: t.id } })
+    assert.ok(msgs.some((m) => m.body.includes(`#${l36.id} (36 meses`)))
+
+    // 36 meses começa no dia seguinte ao vencimento atual; os 12 meses, depois dos 36.
+    const a1 = await call(ctrl.activate, { params: { id: l36.id }, body: {} })
+    assert.deepStrictEqual([a1.body.status, a1.body.startsAt, a1.body.expiresAt], ['Ativa', '2027-04-01', '2030-03-31'])
+    const a2 = await call(ctrl.activate, { params: { id: l12.id }, body: {} })
+    assert.deepStrictEqual([a2.body.startsAt, a2.body.expiresAt], ['2030-04-01', '2031-03-31'])
+    assert.strictEqual((await call(ctrl.activate, { params: { id: l12.id }, body: {} })).code, 400)
+})
+
 test('catálogo padrão entra só com o catálogo vazio', async () => {
     const BitdefenderLicenseType = load('models/BitdefenderLicenseType').default
     await load('seeds/bitdefenderTypesSeed').default()
-    assert.strictEqual(await BitdefenderLicenseType.count(), 1) // já havia um tipo criado no teste anterior
+    assert.strictEqual(await BitdefenderLicenseType.count(), 2) // já havia tipos criados nos testes anteriores
     await BitdefenderLicenseType.destroy({ where: {}, force: true }).catch(() => {})
 })

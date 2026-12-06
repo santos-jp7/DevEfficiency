@@ -208,12 +208,12 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
         {
             title: 'Licenças Bitdefender',
             description:
-                'Licenças Bitdefender por cliente. list: filtros em query (ClientId, status=Ativa|Suspensa|Expirada|Cancelada, BitdefenderLicenseTypeId, expiring=dias, q). ' +
-                'get: id (traz alertas e chamados). create: data { ClientId, BitdefenderLicenseTypeId, quantity, used, expiresAt YYYY-MM-DD, description, license_key, startsAt, auto_renew, notes, gravityzone_company_id }. ' +
-                'update: id + data. renew: id + data { expiresAt, quantity?, resolve_ticket? }. open_ticket: id + data { subject, description, gravidade }. ' +
+                'Licenças Bitdefender por cliente. Status "Disponível" = licença comprada e guardada para ativar quando a atual vencer (sem vencimento; informe duration_months). list: filtros em query (ClientId, status=Ativa|Disponível|Suspensa|Expirada|Cancelada, BitdefenderLicenseTypeId, expiring=dias, q). ' +
+                'get: id (traz alertas e chamados). create: data { ClientId, BitdefenderLicenseTypeId, quantity, used, status, expiresAt YYYY-MM-DD, duration_months, description, license_key, startsAt, auto_renew, notes, gravityzone_company_id }. ' +
+                'update: id + data. renew: id + data { expiresAt, quantity?, resolve_ticket? }. activate (só Disponível): id + data { startsAt?, expiresAt? } — padrão: início no dia seguinte ao vencimento da licença atual do mesmo cliente/tipo, vencimento = início + duration_months. open_ticket: id + data { subject, description, gravidade }. ' +
                 'summary: totais e visão por cliente (query.ClientId opcional). Cada licença traz days_left, available e urgency.',
             inputSchema: {
-                action: z.enum(['list', 'get', 'create', 'update', 'renew', 'open_ticket', 'summary']),
+                action: z.enum(['list', 'get', 'create', 'update', 'renew', 'activate', 'open_ticket', 'summary']),
                 id: z.number().int().optional(),
                 query: queryShape,
                 data: dataShape,
@@ -229,6 +229,7 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
             if (action === 'get') return toResult(await callApi(app, 'GET', `${base}/${id}`))
             if (action === 'update') return toResult(await callApi(app, 'PUT', `${base}/${id}`, { body: data || {} }))
             if (action === 'renew') return toResult(await callApi(app, 'POST', `${base}/${id}/renew`, { body: data || {} }))
+            if (action === 'activate') return toResult(await callApi(app, 'POST', `${base}/${id}/activate`, { body: data || {} }))
             return toResult(await callApi(app, 'POST', `${base}/${id}/tickets`, { body: data || {} }))
         },
     )

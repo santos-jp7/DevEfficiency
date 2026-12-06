@@ -44,4 +44,22 @@ export function gravidadeOf(daysLeft: number): 'Crítico' | 'Alto' | 'Médio' | 
     return u === 'expirada' || u === 'critico' ? 'Crítico' : u === 'alto' ? 'Alto' : u === 'medio' ? 'Médio' : 'Baixo'
 }
 
+// Início sugerido para ativar uma licença Disponível: dia seguinte ao vencimento da licença atual (ou hoje, se já venceu).
+export function suggestedStart(currentExpiresAt: string | null | undefined, today: string): string {
+    if (!currentExpiresAt || currentExpiresAt < today) return today
+    return addMonths(currentExpiresAt, 0, 1)
+}
+
+// Soma meses (e dias) a uma data YYYY-MM-DD; dia 31 + 1 mês cai no último dia do mês seguinte.
+export function addMonths(iso: string, months: number, days = 0): string {
+    const [y, m, d] = iso.split('-').map(Number)
+    const target = new Date(Date.UTC(y, m - 1 + months, 1))
+    const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate()
+    target.setUTCDate(Math.min(d, last) + days)
+    return target.toISOString().slice(0, 10)
+}
+
+// Vencimento de uma licença de N meses que começa em `start` (36 meses a partir de 01/01/2027 → 31/12/2029).
+export const expiryFor = (start: string, months: number) => addMonths(start, months, -1)
+
 export const available = (quantity: number, used: number) => Math.max(0, (quantity || 0) - (used || 0))

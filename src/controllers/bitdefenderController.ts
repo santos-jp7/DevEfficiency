@@ -9,7 +9,7 @@ import Ticket from '../models/Ticket'
 import { TicketError, changeStatus, createTicket } from '../utils/tickets'
 import { nowInBusinessTimezone } from '../utils/payablesAlert'
 import { bitdefenderSettings, isBitdefenderEnabled } from '../utils/bitdefender/settings'
-import { available, daysUntil, urgencyOf } from '../utils/bitdefender/schedule'
+import { available, daysUntil, expiryFor, suggestedStart, urgencyOf } from '../utils/bitdefender/schedule'
 import { runBitdefenderAlerts } from '../utils/bitdefender/alerts'
 import { syncGravityZone } from '../utils/bitdefender/gravityzone'
 import seedBitdefenderTypes from '../seeds/bitdefenderTypesSeed'
@@ -21,14 +21,19 @@ const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.te
 // Campos calculados que a tela usa (dias restantes, disponíveis, urgência).
 function present(license: BitdefenderLicense, today: string) {
     const json: any = license.toJSON()
-    const days_left = daysUntil(license.expiresAt, today)
-    return { ...json, days_left, available: available(license.quantity, license.used), urgency: urgencyOf(days_left) }
+    const days_left = license.expiresAt ? daysUntil(license.expiresAt, today) : null
+    return {
+        ...json,
+        days_left,
+        available: available(license.quantity, license.used),
+        urgency: days_left === null || license.status !== 'Ativa' ? 'ok' : urgencyOf(days_left),
+    }
 }
 
 function pickLicense(b: Record<string, any>) {
     const data: Record<string, any> = {}
     for (const k of [
-        'description', 'license_key', 'quantity', 'used', 'status', 'startsAt', 'expiresAt', 'auto_renew', 'notes',
+        'description', 'license_key', 'quantity', 'used', 'status', 'startsAt', 'expiresAt', 'duration_months', 'auto_renew', 'notes',
         'ClientId', 'BitdefenderLicenseTypeId', 'SubscriptionId', 'gravityzone_company_id',
     ])
         if (b[k] !== undefined) data[k] = b[k] === '' ? null : b[k]
@@ -38,14 +43,41 @@ function pickLicense(b: Record<string, any>) {
 function validateLicense(data: Record<string, any>, creating: boolean): string | null {
     if (creating && !data.ClientId) return 'Informe o cliente.'
     if (creating && !data.BitdefenderLicenseTypeId) return 'Informe o tipo de licença.'
-    if (creating && !data.expiresAt) return 'Informe a data de vencimento.'
-    if (data.expiresAt !== undefined && !isDate(data.expiresAt)) return 'Data de vencimento inválida.'
+    // Disponível (em estoque) não tem vencimento ainda: basta a vigência em meses, usada na ativação.
+    const stock = data.status === 'Disponível'
+    if (creating && !stock && !data.expiresAt) return 'Informe a data de vencimento.'
+    if (creating && stock && !data.expiresAt && !(Number(data.duration_months) > 0)) return 'Informe a vigência em meses da licença disponível (ex.: 12, 36).'
+    if (data.expiresAt !== undefined && data.expiresAt !== null && !isDate(data.expiresAt)) return 'Data de vencimento inválida.'
+    if (data.duration_months !== undefined && data.duration_months !== null && !(Number.isInteger(Number(data.duration_months)) && Number(data.duration_months) > 0 && Number(data.duration_months) <= 120))
+        return 'Vigência inválida (meses).'
     if (data.startsAt && !isDate(data.startsAt)) return 'Data de início inválida.'
     if (data.status && !(BITDEFENDER_LICENSE_STATUSES as readonly string[]).includes(data.status)) return 'Status inválido.'
     for (const k of ['quantity', 'used'])
         if (data[k] !== undefined && (!Number.isInteger(Number(data[k])) || Number(data[k]) < 0)) return `Quantidade inválida (${k}).`
     if (creating && !(Number(data.quantity) > 0)) return 'Informe a quantidade contratada.'
     return null
+}
+
+// Licença atual (mesmo cliente e tipo) que a Disponível vai suceder, e as datas sugeridas.
+async function activationPlan(license: BitdefenderLicense) {
+    const today = nowInBusinessTimezone().date
+    const current = await BitdefenderLicense.findOne({
+        where: {
+            id: { [Op.ne]: license.id },
+            ClientId: license.ClientId,
+            BitdefenderLicenseTypeId: license.BitdefenderLicenseTypeId,
+            status: { [Op.in]: ['Ativa', 'Expirada'] },
+            expiresAt: { [Op.ne]: null },
+        } as any,
+        order: [['expiresAt', 'DESC']],
+    })
+    const startsAt = suggestedStart(current?.expiresAt, today)
+    return {
+        current: current ? { id: current.id, status: current.status, expiresAt: current.expiresAt } : null,
+        startsAt,
+        expiresAt: license.duration_months ? expiryFor(startsAt, license.duration_months) : license.expiresAt,
+        duration_months: license.duration_months,
+    }
 }
 
 class bitdefenderController {
@@ -151,6 +183,8 @@ class bitdefenderController {
         const error = validateLicense(data, false)
         if (error) return res.status(400).send({ message: error })
         // Vencimento novo no futuro reativa a licença expirada.
+        if (data.status && data.status !== 'Disponível' && !(data.expiresAt ?? license.expiresAt))
+            return res.status(400).send({ message: 'Informe o vencimento (ou use "Ativar" para calcular pela vigência).' })
         if (data.expiresAt && license.status === 'Expirada' && !data.status && data.expiresAt >= nowInBusinessTimezone().date) data.status = 'Ativa'
         await license.update(data)
         return res.send(license)
@@ -171,7 +205,8 @@ class bitdefenderController {
         const license = await BitdefenderLicense.findByPk(req.params.id)
         if (!license) return res.status(404).send({ message: 'Licença não encontrada.' })
         const { expiresAt, quantity, resolve_ticket = true } = req.body
-        if (!isDate(expiresAt) || expiresAt <= license.expiresAt) return res.status(400).send({ message: 'Informe um vencimento posterior ao atual.' })
+        if (license.status === 'Disponível') return res.status(400).send({ message: 'Licença disponível: use "Ativar".' })
+        if (!isDate(expiresAt) || (license.expiresAt && expiresAt <= license.expiresAt)) return res.status(400).send({ message: 'Informe um vencimento posterior ao atual.' })
 
         const previous = license.expiresAt
         await license.update({ expiresAt, status: 'Ativa', ...(quantity ? { quantity: Number(quantity) } : {}) })
@@ -188,6 +223,29 @@ class bitdefenderController {
                 }
             }
         }
+        return res.send(license)
+    }
+
+    // Ativa uma licença Disponível. Início padrão: dia seguinte ao vencimento da licença atual do mesmo cliente e tipo
+    // (a que está Ativa, ou a última Expirada); vencimento = início + vigência. Os dois podem ser informados.
+    static async activationPreview(req: Req, res: FastifyReply) {
+        const license = await BitdefenderLicense.findByPk(req.params.id)
+        if (!license) return res.status(404).send({ message: 'Licença não encontrada.' })
+        return res.send(await activationPlan(license))
+    }
+
+    static async activate(req: Req, res: FastifyReply) {
+        const license = await BitdefenderLicense.findByPk(req.params.id)
+        if (!license) return res.status(404).send({ message: 'Licença não encontrada.' })
+        if (license.status !== 'Disponível') return res.status(400).send({ message: 'Só licenças com status "Disponível" podem ser ativadas.' })
+
+        const plan = await activationPlan(license)
+        const startsAt = req.body?.startsAt || plan.startsAt
+        if (!isDate(startsAt)) return res.status(400).send({ message: 'Data de início inválida.' })
+        const expiresAt = req.body?.expiresAt || (license.duration_months ? expiryFor(startsAt, license.duration_months) : license.expiresAt)
+        if (!isDate(expiresAt) || expiresAt < startsAt) return res.status(400).send({ message: 'Informe o vencimento ou a vigência em meses.' })
+
+        await license.update({ status: 'Ativa', startsAt, expiresAt, activatedAt: new Date() })
         return res.send(license)
     }
 
@@ -221,19 +279,26 @@ class bitdefenderController {
         const where: any = req.query.ClientId ? { ClientId: req.query.ClientId } : {}
         const licenses = await BitdefenderLicense.findAll({ where, include: [{ model: Client, attributes: ['id', 'name'] }, BitdefenderLicenseType] })
 
-        const totals = { licenses: 0, active: 0, expired: 0, expiring_30: 0, expiring_90: 0, quantity: 0, used: 0, available: 0 }
+        const totals = { licenses: 0, active: 0, stock: 0, stock_quantity: 0, expired: 0, expiring_30: 0, expiring_90: 0, quantity: 0, used: 0, available: 0 }
         const byClient = new Map<number, any>()
         const byType = new Map<number, any>()
 
         for (const l of licenses as any[]) {
-            const days = daysUntil(l.expiresAt, today)
+            const days = l.expiresAt ? daysUntil(l.expiresAt, today) : Infinity
             const isActive = l.status === 'Ativa'
-            const c = byClient.get(l.ClientId) || { ClientId: l.ClientId, name: l.Client?.name, licenses: 0, active: 0, quantity: 0, used: 0, available: 0, next_expiration: null, expiring_90: 0 }
+            const c = byClient.get(l.ClientId) || { ClientId: l.ClientId, name: l.Client?.name, licenses: 0, active: 0, stock: 0, stock_quantity: 0, stock_months: 0, quantity: 0, used: 0, available: 0, next_expiration: null, expiring_90: 0 }
             const t = byType.get(l.BitdefenderLicenseTypeId) || { id: l.BitdefenderLicenseTypeId, name: l.BitdefenderLicenseType?.name, unit: l.BitdefenderLicenseType?.unit, quantity: 0, used: 0, available: 0 }
 
             totals.licenses++
             c.licenses++
             if (l.status === 'Expirada') totals.expired++
+            if (l.status === 'Disponível') {
+                totals.stock++
+                totals.stock_quantity += l.quantity
+                c.stock++
+                c.stock_quantity += l.quantity
+                c.stock_months += l.duration_months || 0
+            }
             if (isActive) {
                 totals.active++
                 c.active++
@@ -247,7 +312,7 @@ class bitdefenderController {
                     totals.expiring_90++
                     c.expiring_90++
                 }
-                if (!c.next_expiration || l.expiresAt < c.next_expiration) c.next_expiration = l.expiresAt
+                if (l.expiresAt && (!c.next_expiration || l.expiresAt < c.next_expiration)) c.next_expiration = l.expiresAt
             }
             byClient.set(l.ClientId, c)
             byType.set(l.BitdefenderLicenseTypeId, t)

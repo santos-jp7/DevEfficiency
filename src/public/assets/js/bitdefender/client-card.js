@@ -17,14 +17,14 @@
             var rows = licenses.map(function (l) {
                 var warn = l.status === 'Ativa' && l.days_left <= 30 ? ' class="table-warning"' : ''
                 return '<tr' + warn + '><td>' + esc(l.BitdefenderLicenseType && l.BitdefenderLicenseType.name) + '<div class="small text-muted">' + esc(l.description) +
-                    '</div></td><td>' + l.quantity + '</td><td>' + l.used + '</td><td>' + l.available + '</td><td>' + esc(l.status) + '</td><td>' + br(l.expiresAt) + '</td></tr>'
+                    '</div></td><td>' + l.quantity + '</td><td>' + l.used + '</td><td>' + l.available + '</td><td>' + esc(l.status) + '</td><td>' + (l.expiresAt ? br(l.expiresAt) : (l.duration_months ? l.duration_months + ' meses, ao ativar' : '-')) + '</td></tr>'
             }).join('')
             var html = '<div class="card my-4"><div class="card-header d-flex justify-content-between align-items-center">' +
                 '<span><i class="fa-solid fa-shield-halved me-1"></i> Licenças Bitdefender</span>' +
                 '<a class="btn btn-sm btn-outline-dark" href="/bitdefender/?ClientId=' + encodeURIComponent(clientId) + '">Gerenciar</a></div>' +
                 '<div class="card-body"><p class="small mb-2">Ativas: <b>' + (t.active || 0) + '</b> · Contratadas: <b>' + (t.quantity || 0) +
-                '</b> · Em uso: <b>' + (t.used || 0) + '</b> · Disponíveis: <b>' + (t.available || 0) + '</b> · Vencem em 90 dias: <b>' + (t.expiring_90 || 0) + '</b></p>' +
-                (rows ? '<div class="table-responsive"><table class="table table-sm border mb-0"><thead><tr><th>Tipo</th><th>Qtd.</th><th>Em uso</th><th>Disp.</th><th>Status</th><th>Vencimento</th></tr></thead><tbody>' +
+                '</b> · Em uso: <b>' + (t.used || 0) + '</b> · Livres: <b>' + (t.available || 0) + '</b> · Disponíveis p/ ativar: <b>' + (t.stock || 0) + '</b> · Vencem em 90 dias: <b>' + (t.expiring_90 || 0) + '</b></p>' +
+                (rows ? '<div class="table-responsive"><table class="table table-sm border mb-0"><thead><tr><th>Tipo</th><th>Qtd.</th><th>Em uso</th><th>Livres</th><th>Status</th><th>Vencimento</th></tr></thead><tbody>' +
                     rows + '</tbody></table></div>' : '<p class="text-muted small mb-0">Nenhuma licença para este cliente.</p>') + '</div></div>'
             // Fora do elemento do Vue (#client), para a re-renderização da ficha não apagar o cartão.
             var container = document.getElementById('client')

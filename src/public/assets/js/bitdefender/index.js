@@ -2,7 +2,7 @@ let __api__ = null
 
 const emptyLicense = () => ({
     id: null, ClientId: null, BitdefenderLicenseTypeId: null, description: '', quantity: 1, used: 0,
-    startsAt: '', expiresAt: '', status: 'Ativa', license_key: '', gravityzone_company_id: '', auto_renew: false, notes: '',
+    startsAt: '', expiresAt: '', duration_months: null, status: 'Ativa', license_key: '', gravityzone_company_id: '', auto_renew: false, notes: '',
 })
 
 new Vue({
@@ -28,6 +28,7 @@ new Vue({
         form: emptyLicense(),
         typeForm: {},
         renew: {},
+        activation: {},
         detail: { tickets: [], alerts: [] },
         newTicket: { subject: '' },
         saving: false,
@@ -79,7 +80,8 @@ new Vue({
             this.saving = true
             try {
                 const body = Object.assign({}, this.form)
-                ;['Client', 'BitdefenderLicenseType', 'days_left', 'available', 'urgency', 'gravityzone_payload'].forEach((k) => delete body[k])
+                if (body.status === 'Disponível') body.expiresAt = body.expiresAt || null
+                ;['Client', 'BitdefenderLicenseType', 'days_left', 'available', 'urgency', 'gravityzone_payload', 'gravityzone_last_error'].forEach((k) => delete body[k])
                 if (body.id) await __api__.put('/api/bitdefender/licenses/' + body.id, body)
                 else await __api__.post('/api/bitdefender/licenses', body)
                 this.modal('licenseModal', 'hide')
@@ -108,6 +110,31 @@ new Vue({
             try {
                 await __api__.post('/api/bitdefender/licenses/' + this.renew.id + '/renew', this.renew)
                 this.modal('renewModal', 'hide')
+                await this.reload()
+            } catch (err) {
+                this.fail(err)
+            }
+        },
+        async openActivate(l) {
+            try {
+                const { data } = await __api__.get('/api/bitdefender/licenses/' + l.id + '/activation')
+                this.activation = Object.assign({ id: l.id }, data)
+                this.modal('activateModal')
+            } catch (err) {
+                this.fail(err)
+            }
+        },
+        recalcActivation() {
+            const a = this.activation
+            if (a.duration_months && a.startsAt) a.expiresAt = moment(a.startsAt).add(a.duration_months, 'months').subtract(1, 'day').format('YYYY-MM-DD')
+        },
+        async saveActivate() {
+            try {
+                await __api__.post('/api/bitdefender/licenses/' + this.activation.id + '/activate', {
+                    startsAt: this.activation.startsAt,
+                    expiresAt: this.activation.expiresAt,
+                })
+                this.modal('activateModal', 'hide')
                 await this.reload()
             } catch (err) {
                 this.fail(err)
@@ -176,7 +203,8 @@ new Vue({
         async syncGz() {
             try {
                 const { data } = await __api__.post('/api/bitdefender/gravityzone/sync', {})
-                alert(data.skipped || data.synced + ' licença(s) sincronizada(s)' + (data.errors.length ? ', ' + data.errors.length + ' erro(s)' : '') + '.')
+                const errors = (data.errors || []).map((e) => '• Licença #' + e.id + ': ' + e.message).join('\n')
+                alert(data.skipped || data.synced + ' licença(s) sincronizada(s)' + (errors ? ', ' + data.errors.length + ' erro(s):\n\n' + errors : '.'))
                 await this.reload()
             } catch (err) {
                 this.fail(err)

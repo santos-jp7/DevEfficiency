@@ -33,11 +33,30 @@ export async function syncGravityZone(options: { licenseId?: number } = {}): Pro
                 gravityzone_license_key: (info?.licenseKey as string) || license.gravityzone_license_key,
                 gravityzone_payload: info as object,
                 gravityzone_synced_at: new Date(),
+                gravityzone_last_error: null,
             })
             result.synced++
         } catch (err: any) {
-            result.errors.push({ id: license.id, message: err?.message || String(err) })
+            const message = describeError(err)
+            result.errors.push({ id: license.id, message })
+            await license.update({ gravityzone_last_error: message.slice(0, 500) }).catch(() => {})
+            console.error(`[bitdefender] GravityZone: licença #${license.id} (companyId ${license.gravityzone_company_id}): ${message}`)
         }
     }
     return result
+}
+
+// Mensagem legível: erro JSON-RPC do GravityZone, resposta HTTP (401/403/404...) ou falha de rede.
+function describeError(err: any): string {
+    if (err?.response) {
+        const status = err.response.status
+        const body = err.response.data
+        const detail = body?.error?.data?.details || body?.error?.message || (typeof body === 'string' ? body.slice(0, 200) : JSON.stringify(body)?.slice(0, 200))
+        const hint =
+            status === 401 ? ' — chave de API inválida' : status === 403 ? ' — a chave não tem o serviço Licensing habilitado' : status === 404 ? ' — confira gravityzone_api_url' : ''
+        return `HTTP ${status}${hint}${detail ? `: ${detail}` : ''}`
+    }
+    if (err?.code && !err?.data) return `${err.code}: ${err.message}` // rede (ENOTFOUND, ECONNREFUSED, ETIMEDOUT...)
+    const code = typeof err?.code === 'number' ? ` (código ${err.code})` : ''
+    return `${err?.message || String(err)}${code}`
 }

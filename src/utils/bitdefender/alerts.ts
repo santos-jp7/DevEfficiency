@@ -72,6 +72,7 @@ export async function runBitdefenderAlerts(options: { today?: string } = {}): Pr
 
     for (const license of licenses as any[]) {
         try {
+            if (!license.expiresAt) continue
             const daysLeft = daysUntil(license.expiresAt, today)
             const milestone = currentMilestone(daysLeft, settings.alert_days)
             if (milestone === null) continue
@@ -92,10 +93,19 @@ export async function runBitdefenderAlerts(options: { today?: string } = {}): Pr
 
             let ticketId: number | null = null
             if (settings.alert_ticket) {
-                const text = `Alerta automático de ${milestone} dias: ${alert.message}\nEm uso: ${license.used} de ${license.quantity} (disponíveis: ${available(
+                const stock = await BitdefenderLicense.findAll({
+                    where: { ClientId: license.ClientId, BitdefenderLicenseTypeId: license.BitdefenderLicenseTypeId, status: 'Disponível' },
+                    order: [['id', 'ASC']],
+                })
+                const stockText = stock.length
+                    ? `\nLicença(s) disponível(is) em estoque para ativar no vencimento: ${stock
+                          .map((l) => `#${l.id} (${l.duration_months ? `${l.duration_months} meses, ` : ''}${l.quantity} un.)`)
+                          .join(', ')}.`
+                    : '\nNenhuma licença disponível em estoque para este cliente/tipo: providenciar renovação.'
+                const text = `Alerta automático de ${milestone} dias: ${alert.message}\nEm uso: ${license.used} de ${license.quantity} (livres: ${available(
                     license.quantity,
                     license.used,
-                )}).`
+                )}).${stockText}`
                 const { ticket, created: newTicket } = await renewalTicket(license, daysLeft, text)
                 ticketId = ticket.id
                 if (newTicket) result.tickets++
