@@ -200,6 +200,14 @@ new Vue({
                 this.fail(err)
             }
         },
+        async testGz() {
+            try {
+                const { data } = await __api__.post('/api/bitdefender/gravityzone/test', {})
+                alert((data.ok ? '✅ ' : '❌ ') + data.message + '\n\nEndereço: ' + data.endpoint)
+            } catch (err) {
+                this.fail(err)
+            }
+        },
         async syncGz() {
             try {
                 const { data } = await __api__.post('/api/bitdefender/gravityzone/sync', {})

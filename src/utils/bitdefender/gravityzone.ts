@@ -37,13 +37,26 @@ export async function syncGravityZone(options: { licenseId?: number } = {}): Pro
             })
             result.synced++
         } catch (err: any) {
-            const message = describeError(err)
+            const message = `${describeError(err)} [${client.endpoint}]`
             result.errors.push({ id: license.id, message })
             await license.update({ gravityzone_last_error: message.slice(0, 500) }).catch(() => {})
             console.error(`[bitdefender] GravityZone: licença #${license.id} (companyId ${license.gravityzone_company_id}): ${message}`)
         }
     }
     return result
+}
+
+// Testa só a chave e o endereço: licença da própria conta (sem companyId).
+export async function testGravityZone(): Promise<{ ok: boolean; endpoint: string; message: string; license?: unknown }> {
+    const settings = await bitdefenderSettings()
+    const client = new GravityZoneClient(settings.gravityzone.api_url)
+    if (!client.configured) return { ok: false, endpoint: client.endpoint, message: 'GRAVITYZONE_API_KEY não definida no servidor.' }
+    try {
+        const license = await client.getLicenseInfo()
+        return { ok: true, endpoint: client.endpoint, message: 'Conexão OK: chave aceita pelo GravityZone.', license }
+    } catch (err) {
+        return { ok: false, endpoint: client.endpoint, message: describeError(err) }
+    }
 }
 
 // Mensagem legível: erro JSON-RPC do GravityZone, resposta HTTP (401/403/404...) ou falha de rede.
@@ -53,7 +66,7 @@ function describeError(err: any): string {
         const body = err.response.data
         const detail = body?.error?.data?.details || body?.error?.message || (typeof body === 'string' ? body.slice(0, 200) : JSON.stringify(body)?.slice(0, 200))
         const hint =
-            status === 401 ? ' — chave de API inválida' : status === 403 ? ' — a chave não tem o serviço Licensing habilitado' : status === 404 ? ' — confira gravityzone_api_url' : ''
+            status === 401 ? ' — chave recusada: confira se o endereço da API (gravityzone_api_url) é o "Endereço de acesso" mostrado no GravityZone junto da chave e se a chave tem o serviço Licensing' : status === 403 ? ' — a chave não tem o serviço Licensing habilitado' : status === 404 ? ' — confira gravityzone_api_url' : ''
         return `HTTP ${status}${hint}${detail ? `: ${detail}` : ''}`
     }
     if (err?.code && !err?.data) return `${err.code}: ${err.message}` // rede (ENOTFOUND, ECONNREFUSED, ETIMEDOUT...)

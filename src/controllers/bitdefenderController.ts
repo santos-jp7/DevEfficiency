@@ -11,7 +11,7 @@ import { nowInBusinessTimezone } from '../utils/payablesAlert'
 import { bitdefenderSettings, isBitdefenderEnabled } from '../utils/bitdefender/settings'
 import { available, daysUntil, expiryFor, suggestedStart, urgencyOf } from '../utils/bitdefender/schedule'
 import { runBitdefenderAlerts } from '../utils/bitdefender/alerts'
-import { syncGravityZone } from '../utils/bitdefender/gravityzone'
+import { syncGravityZone, testGravityZone } from '../utils/bitdefender/gravityzone'
 import seedBitdefenderTypes from '../seeds/bitdefenderTypesSeed'
 
 type Req = FastifyRequest<{ Params: { id: string }; Querystring: Record<string, any>; Body: Record<string, any> }>
@@ -345,6 +345,10 @@ class bitdefenderController {
 
     static async runAlerts(req: Req, res: FastifyReply) {
         return res.send(await runBitdefenderAlerts())
+    }
+
+    static async testGravityZone(req: Req, res: FastifyReply) {
+        return res.send(await testGravityZone())
     }
 
     static async syncGravityZone(req: Req, res: FastifyReply) {
