@@ -3,6 +3,8 @@
 // valor cheio e o sistema gera a cobrança da comissão contra o fornecedor.
 // Uso: <protocol-commission :protocol="protocol" :net="totalLiquido"></protocol-commission>
 //      e no PUT/POST: { ...ProtocolCommission.payload(protocol) }
+// Comissão + suporte (commission_direct_services): os serviços/despesas (:services) saem numa cobrança e NFS-e direto
+// ao cliente; só o resto (produtos/licenças) é pago ao fornecedor e entra na base da comissão.
 ;(function () {
     const round2 = (v) => Math.round((Number(v) || 0) * 100 + Number.EPSILON) / 100
     const brl = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0)
@@ -33,11 +35,25 @@
                 CommissionSupplierId: commission ? protocol.CommissionSupplierId || null : protocol?.CommissionSupplierId || null,
                 commission_percent: protocol?.commission_percent ?? '',
                 commission_value: commission && protocol.commission_manual ? protocol.commission_value ?? '' : '',
+                commission_direct_services: commission && !!protocol.commission_direct_services,
             }
         },
-        expected(protocol, net) {
+        // Valor pago ao fornecedor: o informado na mão (supplier_total) ou o total menos os serviços cobrados direto.
+        supplierNet(protocol, net, services) {
+            if (protocol?.supplier_total != null && protocol.supplier_total !== '') return round2(protocol.supplier_total)
+            return round2(Math.max((Number(net) || 0) - (protocol?.commission_direct_services ? Number(services) || 0 : 0), 0))
+        },
+        direct(protocol, services) {
+            return protocol?.billing_mode === 'Comissão' && protocol.commission_direct_services ? round2(services) : 0
+        },
+        expected(protocol, net, services) {
             if (protocol?.commission_manual) return round2(protocol.commission_value)
-            return round2(((Number(net) || 0) * (Number(protocol?.commission_percent) || 0)) / 100)
+            const base = window.ProtocolCommission.supplierNet(protocol, net, services)
+            return round2((base * (Number(protocol?.commission_percent) || 0)) / 100)
+        },
+        // Total a receber no protocolo: comissão + serviços cobrados direto.
+        due(protocol, net, services) {
+            return round2(window.ProtocolCommission.expected(protocol, net, services) + window.ProtocolCommission.direct(protocol, services))
         },
     }
 
@@ -45,6 +61,8 @@
         props: {
             protocol: { type: Object, required: true },
             net: { type: Number, default: 0 },
+            // Total dos serviços/despesas (registros): cobrados direto do cliente em "Comissão + suporte".
+            services: { type: Number, default: 0 },
             // Depois de liberado a cobrança já foi gerada: só dá para mudar com o protocolo "Em aberto".
             locked: { type: Boolean, default: false },
             // Oportunidade do CRM: sem recebimentos, só a previsão.
@@ -58,11 +76,17 @@
             commission() {
                 return this.protocol.billing_mode === 'Comissão'
             },
+            supplierNet() {
+                return window.ProtocolCommission.supplierNet(this.protocol, this.net, this.services)
+            },
+            direct() {
+                return window.ProtocolCommission.direct(this.protocol, this.services)
+            },
             suggested() {
-                return round2(((Number(this.net) || 0) * (Number(this.protocol.commission_percent) || 0)) / 100)
+                return round2((this.supplierNet * (Number(this.protocol.commission_percent) || 0)) / 100)
             },
             expected() {
-                return window.ProtocolCommission.expected(this.protocol, this.net)
+                return window.ProtocolCommission.expected(this.protocol, this.net, this.services)
             },
             received() {
                 return round2((this.protocol.Receipts || []).reduce((s, r) => s + (Number(r.value) || 0), 0))
@@ -132,6 +156,13 @@
                 <p class="small text-muted mb-2">
                     O fornecedor cobra o cliente pelo valor cheio; a cobrança gerada é a da comissão, contra o fornecedor.
                 </p>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" :id="'direct-' + _uid" :disabled="locked"
+                        :checked="!!protocol.commission_direct_services" @change="$set(protocol, 'commission_direct_services', $event.target.checked)">
+                    <label class="form-check-label small" :for="'direct-' + _uid">
+                        Comissão + suporte: os serviços (suporte/implantação) são cobrados direto do cliente, com boleto e NFS-e próprios
+                    </label>
+                </div>
                 <div class="row g-2">
                     <div class="col-md-5">
                         <label class="form-label small mb-0">Fornecedor (quem paga a comissão)</label>
@@ -157,9 +188,10 @@
                     </div>
                 </div>
                 <ul class="small mt-2 mb-0">
-                    <li>Valor ao cliente (pago ao fornecedor): <strong>{{ brl(net) }}</strong></li>
-                    <li>Comissão a receber: <strong>{{ brl(expected) }}</strong></li>
-                    <li v-if="showReceived">Recebido: {{ brl(received) }} &middot; Pendente: <strong>{{ brl(Math.max(expected - received, 0)) }}</strong></li>
+                    <li>Valor pago pelo cliente ao fornecedor: <strong>{{ brl(supplierNet) }}</strong><span v-if="protocol.supplier_total != null" class="text-muted"> (informado na mão)</span></li>
+                    <li>Comissão a receber do fornecedor: <strong>{{ brl(expected) }}</strong></li>
+                    <li v-if="protocol.commission_direct_services">Serviços cobrados do cliente (2ª cobrança/NFS-e): <strong>{{ brl(direct) }}</strong></li>
+                    <li v-if="showReceived">Recebido: {{ brl(received) }} &middot; Pendente: <strong>{{ brl(Math.max(expected + direct - received, 0)) }}</strong></li>
                 </ul>
             </div>
         </div>`,

@@ -15,6 +15,16 @@ import { StandaloneError, createStandaloneProtocol, validateStandalone } from '.
 import { CommissionInputError, parseCommissionInput } from './commissionInput'
 import { summarizeProtocol } from './pricing'
 import { saveInstallmentsInput } from './paymentTerms'
+import { directTotal, isCommission, protocolNetTotal } from './protocolCommission'
+import Billing from '../models/Billing'
+import BillingProtocol from '../models/BillingProtocol'
+
+// Valor do negócio: total do protocolo; por comissão, o valor pago ao fornecedor (+ serviços cobrados direto).
+function protocolTotal(p: any): number {
+    if (!isCommission(p)) return summarizeProtocol(p).total_net
+    const registers = p.Protocol_registers || []
+    return Math.round((protocolNetTotal(p, registers, p.Protocol_products || []) + directTotal(p, registers)) * 100) / 100
+}
 
 export class CrmInputError extends Error {}
 
@@ -103,6 +113,7 @@ export type WinInput = {
     CommissionSupplierId?: number | string | null
     commission_percent?: number | string | null
     commission_value?: number | string | null
+    commission_direct_services?: boolean
 }
 
 export type WinResult = {
@@ -116,7 +127,7 @@ export type WinResult = {
     warning?: string
 }
 
-const COMMISSION_KEYS = ['billing_mode', 'CommissionSupplierId', 'commission_percent', 'commission_value'] as const
+const COMMISSION_KEYS = ['billing_mode', 'CommissionSupplierId', 'commission_percent', 'commission_value', 'commission_direct_services'] as const
 
 // Campos de cobrança: o que veio no corpo vale; o resto vem da oportunidade (valor manual só se travado nela).
 function commissionInputFor(opportunity: Opportunity, input: WinInput) {
@@ -125,6 +136,7 @@ function commissionInputFor(opportunity: Opportunity, input: WinInput) {
         CommissionSupplierId: opportunity.CommissionSupplierId ?? null,
         commission_percent: opportunity.commission_percent ?? '',
         commission_value: opportunity.commission_manual ? opportunity.commission_value ?? '' : '',
+        commission_direct_services: !!opportunity.commission_direct_services,
     }
     for (const k of COMMISSION_KEYS) if (k in input) fromOpp[k] = (input as any)[k]
     return fromOpp
@@ -295,7 +307,7 @@ export async function winOpportunity(opportunity: Opportunity, input: WinInput):
             ProtocolId = result.protocol.id
             BillingId = result.BillingId
             const full = await Protocol.findByPk(ProtocolId, { include: ['Protocol_registers', 'Protocol_products'] })
-            realValue = summarizeProtocol(full).total_net
+            realValue = protocolTotal(full)
         }
     } catch (e) {
         // Protocolo criado mas não liberado: mantém o cliente (o protocolo depende dele) e registra o vínculo.
@@ -370,6 +382,7 @@ export async function opportunityFromServiceOrder(serviceOrderId: number): Promi
                 commission_percent: protocol?.commission_percent ?? null,
                 commission_value: protocol?.commission_manual ? protocol.commission_value : null,
                 commission_manual: !!protocol?.commission_manual,
+                commission_direct_services: !!protocol?.commission_direct_services,
             },
             { transaction: t },
         )
@@ -416,6 +429,7 @@ export async function syncSourceServiceOrder(opportunity: Opportunity, to: Oppor
                     CommissionSupplierId: opportunity.CommissionSupplierId ?? null,
                     commission_percent: opportunity.commission_percent ?? '',
                     commission_value: opportunity.commission_manual ? opportunity.commission_value ?? '' : '',
+                    commission_direct_services: !!opportunity.commission_direct_services,
                 })
                 await protocol.update({ SellerId: opportunity.SellerId ?? protocol.SellerId ?? null, ...(commission as any) })
             }
@@ -512,7 +526,7 @@ export async function protocolValues(opportunities: Opportunity[]): Promise<Map<
     for (const p of protocols) {
         const oppId = byProtocol.get(p.id) ?? (p.ServiceOrderId ? bySourceOs.get(p.ServiceOrderId) : undefined)
         if (oppId === undefined) continue
-        const total = summarizeProtocol(p).total_net
+        const total = protocolTotal(p)
         if (total > 0) result.set(oppId, total)
     }
     return result
@@ -585,4 +599,66 @@ export async function staleOpportunities(): Promise<{ days: number; items: { opp
         .filter((x) => x.idle_days >= days)
         .sort((a, b) => b.idle_days - a.idle_days)
     return { days, items }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Ajuste depois de ganha: valor pago ao fornecedor/distribuidor e comissão do protocolo gerado.
+// Body: { supplier_total?, commission_percent?, commission_value?, commission_direct_services? }.
+// Protocolo liberado volta a "Em aberto" e é liberado de novo na mesma transação, refazendo as cobranças pendentes.
+export async function updateWonValues(opportunity: Opportunity, input: any): Promise<void> {
+    if (!opportunity.ProtocolId) throw new CrmInputError('Oportunidade sem protocolo gerado: edite o valor estimado.')
+    const protocol = await Protocol.findByPk(opportunity.ProtocolId)
+    if (!protocol) throw new CrmInputError('Protocolo da oportunidade não encontrado.')
+    if (['Fechado', 'Cancelado'].includes(protocol.status as string))
+        throw new CrmInputError(`Protocolo ${String(protocol.status).toLowerCase()}: não dá para alterar os valores.`)
+
+    const patch: any = {}
+    try {
+        Object.assign(
+            patch,
+            await parseCommissionInput(
+                Object.fromEntries(['commission_percent', 'commission_value', 'commission_direct_services'].filter((k) => k in input).map((k) => [k, input[k]])),
+                protocol,
+            ),
+        )
+    } catch (e) {
+        if (e instanceof CommissionInputError) throw new CrmInputError(e.message)
+        throw e
+    }
+    if ('supplier_total' in input) {
+        if (!isCommission(protocol)) throw new CrmInputError('Valor ao fornecedor só se aplica a protocolo por comissão.')
+        if (blank(input.supplier_total)) patch.supplier_total = null
+        else {
+            const v = Number(input.supplier_total)
+            if (!(v >= 0)) throw new CrmInputError('Valor ao fornecedor inválido.')
+            patch.supplier_total = Math.round(v * 100) / 100
+        }
+    }
+    if (!Object.keys(patch).length) throw new CrmInputError('Nada para alterar.')
+
+    // Cobrança já faturada (NFS-e/boleto emitidos) ou com recebimento: não refaz automaticamente.
+    const locked = await BillingProtocol.count({
+        where: { ProtocolId: protocol.id },
+        include: [{ model: Billing, where: { status: { [Op.ne]: 'pendente' } } }],
+    })
+    if (locked) throw new CrmInputError('A cobrança deste protocolo já foi faturada: cancele/ajuste a cobrança antes de mudar o valor.')
+
+    const released = protocol.status === 'Liberado para pagamento'
+    const t = await db.transaction()
+    try {
+        if (released) await protocol.update({ status: 'Em aberto' }, { transaction: t })
+        await protocol.update(patch, { transaction: t })
+        if (released) await protocol.update({ status: 'Liberado para pagamento' }, { transaction: t })
+
+        const full = await Protocol.findByPk(protocol.id, { include: ['Protocol_registers', 'Protocol_products'], transaction: t })
+        const oppPatch: any = { estimated_value: protocolTotal(full) }
+        for (const k of ['commission_percent', 'commission_value', 'commission_manual', 'commission_direct_services'])
+            if (k in patch) oppPatch[k] = patch[k]
+        await opportunity.update(oppPatch, { transaction: t })
+        await t.commit()
+    } catch (e: any) {
+        await t.rollback()
+        if (e instanceof CrmInputError) throw e
+        throw new CrmInputError(e.message || 'Não foi possível atualizar os valores.')
+    }
 }

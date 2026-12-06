@@ -8,6 +8,7 @@ new Vue({
         Crm: window.Crm,
         isNew: true,
         busy: false,
+        won: null,
         party: 'lead',
         o: {
             title: '',
@@ -26,6 +27,7 @@ new Vue({
             commission_percent: null,
             commission_value: null,
             commission_manual: false,
+            commission_direct_services: false,
             OpportunityStageHistories: [],
             CrmActivities: [],
         },
@@ -73,6 +75,28 @@ new Vue({
             this.o = data
             this.party = data.LeadId ? 'lead' : 'client'
             this.isNew = false
+            this.won =
+                data.Protocol && data.Protocol.billing_mode === 'Comissão'
+                    ? {
+                          supplier_total: data.Protocol.supplier_total ?? '',
+                          commission_percent: data.commission_percent ?? '',
+                          commission_value: data.commission_manual ? data.commission_value ?? '' : '',
+                          commission_direct_services: !!data.Protocol.commission_direct_services,
+                      }
+                    : null
+        },
+        // Depois de ganha: valor pago ao fornecedor e comissão do protocolo gerado.
+        async saveWon() {
+            if (!confirm('Atualizar os valores? As cobranças pendentes deste protocolo serão refeitas.')) return
+            this.busy = true
+            try {
+                await __api__.put(`/api/crm/opportunities/${this.o.id}/won-values`, this.won)
+                await this.load(this.o.id)
+            } catch (e) {
+                alert(Crm.errorMessage(e, 'Não foi possível atualizar os valores.'))
+            } finally {
+                this.busy = false
+            }
         },
         async save() {
             this.busy = true

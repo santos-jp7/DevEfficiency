@@ -110,7 +110,7 @@
                 </div>
             </div>
 
-            <protocol-commission :protocol="protocol" :net="discountedTotal" :locked="savedStatus !== 'Em aberto'"></protocol-commission>
+            <protocol-commission :protocol="protocol" :net="discountedTotal" :services="servicesTotal" :locked="savedStatus !== 'Em aberto'"></protocol-commission>
             <payment-terms v-if="protocol.id" :protocol="protocol" :total="amountDueOpen" :locked="savedStatus !== 'Em aberto'"></payment-terms>
 
             <button type="submit" class="btn btn-dark">Salvar Alterações</button>

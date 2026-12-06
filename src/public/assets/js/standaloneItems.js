@@ -25,6 +25,10 @@
         emptyRegister,
         emptyProduct,
         registerNet,
+        // Só serviços/despesas (cobrados direto do cliente em "Comissão + suporte").
+        servicesSubtotal(form, hourlyRate, partnerPercent) {
+            return (form.registers || []).reduce((s, r) => s + registerNet(r, hourlyRate, partnerPercent), 0)
+        },
         subtotal(form, hourlyRate, partnerPercent) {
             return (
                 (form.registers || []).reduce((s, r) => s + registerNet(r, hourlyRate, partnerPercent), 0) +

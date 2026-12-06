@@ -11,6 +11,7 @@ import { reconcileTarget } from './reconciliation'
 import ProtocolInstallment from '../models/ProtocolInstallment'
 import { refreshBillingTotal } from './billingParty'
 import { Op } from 'sequelize'
+import { hasDirectServices } from './protocolCommission'
 import { computeLateCharges, getLateRules } from './lateCharges'
 
 class AllocationError extends Error {}
@@ -48,16 +49,32 @@ async function receiveSupplierAllocations(
             const receipts = await protocol.getReceipts({ transaction: trx })
             const received = r2(receipts.reduce((s, r) => s + Number(r.value), 0))
             // Valor final da comissão = tudo o que entrou; parcelas futuras e cobranças pendentes deste protocolo deixam de valer.
-            await protocol.update({ commission_value: received, commission_manual: true }, { transaction: trx })
-            await ProtocolInstallment.update(
-                { status: 'cancelado' },
-                { where: { ProtocolId: protocol.id, status: 'pendente', id: { [Op.ne]: bp.ProtocolInstallmentId || 0 } } as any, transaction: trx },
-            )
-            if (bp.ProtocolInstallmentId)
-                await ProtocolInstallment.update({ value: value, status: 'pendente' }, { where: { id: bp.ProtocolInstallmentId, paid_value: 0 } as any, transaction: trx })
+            // Comissão + suporte: conta só o que entrou pelas cobranças do fornecedor (os serviços o cliente paga à parte).
+            const commission = hasDirectServices(protocol)
+                ? r2(
+                      (
+                          await BillingProtocol.findAll({
+                              where: { ProtocolId: protocol.id },
+                              include: [{ model: Billing, where: { SupplierId: { [Op.ne]: null } } }],
+                              transaction: trx,
+                          })
+                      ).reduce((s, x) => s + Number(x.received_value || 0), 0),
+                  )
+                : received
+            await protocol.update({ commission_value: commission, commission_manual: true }, { transaction: trx })
+            // Comissão + suporte: as parcelas são da cobrança direta ao cliente, não da comissão.
+            if (!hasDirectServices(protocol)) {
+                await ProtocolInstallment.update(
+                    { status: 'cancelado' },
+                    { where: { ProtocolId: protocol.id, status: 'pendente', id: { [Op.ne]: bp.ProtocolInstallmentId || 0 } } as any, transaction: trx },
+                )
+                if (bp.ProtocolInstallmentId)
+                    await ProtocolInstallment.update({ value: value, status: 'pendente' }, { where: { id: bp.ProtocolInstallmentId, paid_value: 0 } as any, transaction: trx })
+            }
             const others = await BillingProtocol.findAll({
                 where: { ProtocolId: protocol.id, BillingId: { [Op.ne]: billing.id } },
-                include: [{ model: Billing, where: { status: 'pendente' } }],
+                // Só as cobranças do fornecedor: a cobrança direta ao cliente (comissão + suporte) continua valendo.
+                include: [{ model: Billing, where: { status: 'pendente', SupplierId: { [Op.ne]: null } } }],
                 transaction: trx,
             })
             for (const other of others) {

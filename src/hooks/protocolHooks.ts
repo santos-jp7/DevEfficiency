@@ -12,7 +12,7 @@ import Seller from '../models/Seller'
 import Payable from '../models/Payable'
 import { computeCommission } from '../utils/sellerCommission'
 import { getCycleStartDate, getReleaseDays, isWithinReleaseWindow, nextBillableDueDate, nextDueDate } from '../utils/subscriptionRelease'
-import { amountDue, expectedCommission, isCommission } from '../utils/protocolCommission'
+import { amountDue, directTotal, hasDirectServices, expectedCommission, isCommission } from '../utils/protocolCommission'
 import { findOrCreateFixedBilling, findOrCreatePendingBilling, refreshBillingTotal } from '../utils/billingParty'
 import ProtocolInstallment from '../models/ProtocolInstallment'
 import { PaymentTermsError, installmentsForRelease, validateInstallmentsForRelease } from '../utils/paymentTerms'
@@ -37,6 +37,7 @@ export async function createRenewalProtocol(
             commission_percent: previous.commission_percent ?? null,
             commission_value: previous.commission_manual ? previous.commission_value ?? null : null,
             commission_manual: !!previous.commission_manual,
+            commission_direct_services: !!previous.commission_direct_services,
             // Condição de pagamento se repete (vencimentos manuais não: são datas do ciclo anterior).
             payment_terms: previous.payment_terms ?? null,
             // Comissão na mão em renovação anual (licença): o fornecedor costuma mudar preço/imposto — revisar antes de cobrar.
@@ -149,7 +150,9 @@ class protocolHooks {
         // Condição de pagamento: parcelas precisam fechar com o valor em aberto antes de liberar.
         if (protocol.status === 'Liberado para pagamento' && protocol.changed('status') && protocol.id) {
             try {
-                await validateInstallmentsForRelease(protocol, round2(total_due - total_receipt), options.transaction)
+                // Comissão + suporte: a condição de pagamento vale para a cobrança direta ao cliente (serviços).
+                const termsBase = hasDirectServices(protocol) ? directTotal(protocol, protocol_registers || []) : total_due
+                await validateInstallmentsForRelease(protocol, round2(Math.max(termsBase - total_receipt, 0)), options.transaction)
             } catch (e) {
                 if (e instanceof PaymentTermsError) throw new Error(e.message)
                 throw e
@@ -246,13 +249,8 @@ class protocolHooks {
         if (currentStatus === 'Fechado' && previousStatus !== 'Fechado') await createSellerPayable(protocol, options)
 
         if (currentStatus === 'Liberado para pagamento' && previousStatus !== 'Liberado para pagamento') {
-            let party: { ClientId: number } | { SupplierId: number } | null = null
-
-            if (isCommission(protocol)) {
-                // O fornecedor cobra o cliente; a cobrança gerada aqui é a da comissão, contra o fornecedor.
-                if (protocol.CommissionSupplierId) party = { SupplierId: protocol.CommissionSupplierId }
-            } else {
-                const client = protocol.SubscriptionId
+            const clientOf = async () =>
+                protocol.SubscriptionId
                     ? await (await protocol.getSubscription({ transaction: options.transaction }))?.getClient()
                     : protocol.ServiceOrderId
                     ? await (await protocol.getService_order({ transaction: options.transaction }))?.getClient()
@@ -260,51 +258,55 @@ class protocolHooks {
                     ? await Client.findByPk(protocol.ClientId, { transaction: options.transaction })
                     : null
 
-                if (client) party = { ClientId: client.id }
-            }
-
-            if (!party) return
-
             const protocol_products = await protocol.getProtocol_products({ transaction: options.transaction })
             const protocol_registers = await protocol.getProtocol_registers({ transaction: options.transaction })
             const receipts = await protocol.getReceipts({ transaction: options.transaction })
+            const received = receipts.reduce((sum, v) => sum + v.value, 0) || 0
 
-            const value = round2(
-                amountDue(protocol, protocol_registers, protocol_products) -
-                    (receipts.reduce((sum, v) => sum + v.value, 0) || 0),
-            )
+            // Partes da cobrança: [quem paga, quanto, usa condição de pagamento?].
+            const parts: [{ ClientId: number } | { SupplierId: number }, number, boolean][] = []
 
-            // Condição de pagamento (ex.: 15/30/60 ou vencimentos manuais): uma cobrança por vencimento.
-            const installments = await installmentsForRelease(protocol, value, options.transaction)
-            if (installments) {
-                for (const installment of installments) {
-                    const billing = await findOrCreateFixedBilling(party, installment.due_date, options.transaction)
-                    await BillingProtocol.create(
-                        {
-                            BillingId: billing.id,
-                            ProtocolId: protocol.id,
-                            ProtocolInstallmentId: installment.id,
-                            value: round2(installment.value - installment.paid_value),
-                        },
-                        { transaction: options.transaction },
-                    )
-                    await refreshBillingTotal(billing, options.transaction)
+            if (isCommission(protocol)) {
+                // O fornecedor cobra o cliente; a cobrança gerada aqui é a da comissão, contra o fornecedor.
+                // Comissão + suporte: os serviços saem numa segunda cobrança (e NFS-e) direto para o cliente.
+                const direct = directTotal(protocol, protocol_registers)
+                const commission = expectedCommission(protocol, protocol_registers, protocol_products)
+                const directLeft = round2(Math.max(direct - received, 0))
+                const commissionLeft = round2(commission - Math.max(received - direct, 0))
+                if (protocol.CommissionSupplierId && commissionLeft > 0) parts.push([{ SupplierId: protocol.CommissionSupplierId }, commissionLeft, false])
+                if (directLeft > 0) {
+                    const client = await clientOf()
+                    if (client) parts.push([{ ClientId: client.id }, directLeft, true])
                 }
-                return
+            } else {
+                const client = await clientOf()
+                if (client) parts.push([{ ClientId: client.id }, round2(amountDue(protocol, protocol_registers, protocol_products) - received), true])
             }
 
-            const billing = await findOrCreatePendingBilling(party, options.transaction)
+            for (const [party, value, withTerms] of parts) {
+                // Condição de pagamento (ex.: 15/30/60 ou vencimentos manuais): uma cobrança por vencimento.
+                const installments = withTerms || parts.length === 1 ? await installmentsForRelease(protocol, value, options.transaction) : null
+                if (installments) {
+                    for (const installment of installments) {
+                        const billing = await findOrCreateFixedBilling(party, installment.due_date, options.transaction)
+                        await BillingProtocol.create(
+                            {
+                                BillingId: billing.id,
+                                ProtocolId: protocol.id,
+                                ProtocolInstallmentId: installment.id,
+                                value: round2(installment.value - installment.paid_value),
+                            },
+                            { transaction: options.transaction },
+                        )
+                        await refreshBillingTotal(billing, options.transaction)
+                    }
+                    continue
+                }
 
-            await BillingProtocol.create(
-                {
-                    BillingId: billing.id,
-                    ProtocolId: protocol.id,
-                    value,
-                },
-                { transaction: options.transaction },
-            )
-
-            await refreshBillingTotal(billing, options.transaction)
+                const billing = await findOrCreatePendingBilling(party, options.transaction)
+                await BillingProtocol.create({ BillingId: billing.id, ProtocolId: protocol.id, value }, { transaction: options.transaction })
+                await refreshBillingTotal(billing, options.transaction)
+            }
         } else if (previousStatus === 'Liberado para pagamento' && currentStatus !== 'Liberado para pagamento') {
             // Tira o protocolo de todas as cobranças ainda pendentes (uma por parcela, quando há condição de pagamento).
             const billingProtocols = await BillingProtocol.findAll({

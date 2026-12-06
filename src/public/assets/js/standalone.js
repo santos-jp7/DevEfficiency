@@ -71,7 +71,7 @@
                     </div>
 
                     <div class="mt-3">
-                        <protocol-commission :protocol="form" :net="Math.max(subtotal - discount, 0)"></protocol-commission>
+                        <protocol-commission :protocol="form" :net="Math.max(subtotal - discount, 0)" :services="services"></protocol-commission>
                         <payment-terms :protocol="form" :total="toBill"></payment-terms>
                     </div>
 
@@ -111,13 +111,16 @@
                 subtotal() {
                     return window.StandaloneItems.subtotal(this.form, this.hourlyRate, this.partnerPercent)
                 },
+                services() {
+                    return window.StandaloneItems.servicesSubtotal(this.form, this.hourlyRate, this.partnerPercent)
+                },
                 discount() {
                     return Number(this.form.discount_value) || 0
                 },
                 // Valor a cobrar: o total ao cliente (direta) ou a comissão (comissão de terceiro).
                 toBill() {
                     const net = Math.max(this.subtotal - this.discount, 0)
-                    return window.ProtocolCommission.isCommission(this.form) ? window.ProtocolCommission.expected(this.form, net) : net
+                    return window.ProtocolCommission.isCommission(this.form) ? window.ProtocolCommission.due(this.form, net, this.services) : net
                 },
             },
             methods: {

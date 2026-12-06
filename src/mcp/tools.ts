@@ -225,6 +225,54 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
     )
 
     register(
+        'cnpj_lookup',
+        {
+            title: 'Consultar CNPJ',
+            description:
+                'Consulta um CNPJ na Receita (via BrasilAPI, a mesma do cadastro de clientes): razão social, nome fantasia, situação, CNAE, e-mail, telefone e endereço (com código IBGE). Aceita com ou sem máscara.',
+            inputSchema: { cnpj: z.string().describe('CNPJ com 14 dígitos, com ou sem pontuação') },
+            annotations: { readOnlyHint: true, openWorldHint: true },
+        },
+        async ({ cnpj }: any) => {
+            const raw = String(cnpj || '').replace(/\D/g, '')
+            if (raw.length !== 14) return errorResult('Informe um CNPJ com 14 dígitos.')
+            try {
+                const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${raw}`, { signal: AbortSignal.timeout(15000) })
+                if (res.status === 404) return errorResult(`CNPJ ${raw} não encontrado.`)
+                if (!res.ok) return errorResult(`Falha na consulta do CNPJ (HTTP ${res.status}).`)
+                const d: any = await res.json()
+                const summary = {
+                    cnpj: raw,
+                    razao_social: d.razao_social || null,
+                    nome_fantasia: d.nome_fantasia || null,
+                    situacao: d.descricao_situacao_cadastral || null,
+                    data_inicio_atividade: d.data_inicio_atividade || null,
+                    natureza_juridica: d.natureza_juridica || null,
+                    porte: d.porte || null,
+                    opcao_pelo_simples: d.opcao_pelo_simples ?? null,
+                    cnae_principal: d.cnae_fiscal ? `${d.cnae_fiscal} - ${d.cnae_fiscal_descricao || ''}`.trim() : null,
+                    email: d.email || null,
+                    telefone: d.ddd_telefone_1 || null,
+                    endereco: {
+                        street_name: d.logradouro || '',
+                        number: d.numero || '',
+                        complement: d.complemento || '',
+                        district: d.bairro || '',
+                        city: d.municipio || '',
+                        state: d.uf || '',
+                        zip: String(d.cep || '').replace(/\D/g, ''),
+                        ibge: String(d.codigo_municipio_ibge || ''),
+                    },
+                    socios: (d.qsa || []).map((s: any) => ({ nome: s.nome_socio, qualificacao: s.qualificacao_socio })),
+                }
+                return { content: [{ type: 'text', text: JSON.stringify(summary) }] }
+            } catch (e: any) {
+                return errorResult(`Não foi possível consultar o CNPJ: ${e.message}`)
+            }
+        },
+    )
+
+    register(
         'crm_opportunity_stage',
         {
             title: 'CRM: mudar etapa da oportunidade',
@@ -248,7 +296,7 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
         {
             title: 'CRM: ganhar oportunidade',
             description:
-                'Ganha a oportunidade e gera o resultado: cria o cliente (e contato) a partir do lead quando ainda não é cliente e, conforme mode, abre uma OS (mode=os: subject, gravidade, prazo, ProjectId), lança um protocolo avulso liberado para pagamento (mode=protocol: registers [{type Serviço|Despesa, description, estimated_hours|value}], products [{ProductId, value, quantity}], discount_value — gera cobrança ao cliente, ou ao fornecedor se billing_mode=Comissão) ou só marca como ganha (mode=none). Campos de cobrança (billing_mode, CommissionSupplierId, commission_percent, commission_value) vêm da oportunidade se omitidos.',
+                'Ganha a oportunidade e gera o resultado: cria o cliente (e contato) a partir do lead quando ainda não é cliente e, conforme mode, abre uma OS (mode=os: subject, gravidade, prazo, ProjectId), lança um protocolo avulso liberado para pagamento (mode=protocol: registers [{type Serviço|Despesa, description, estimated_hours|value}], products [{ProductId, value, quantity}], discount_value — gera cobrança ao cliente, ou ao fornecedor se billing_mode=Comissão) ou só marca como ganha (mode=none). Campos de cobrança (billing_mode, CommissionSupplierId, commission_percent, commission_value, commission_direct_services) vêm da oportunidade se omitidos. commission_direct_services=true (Comissão + suporte): produtos/licenças o cliente paga ao fornecedor (cobrança da comissão contra o fornecedor) e os registros (suporte) geram uma segunda cobrança/NFS-e direto ao cliente.',
             inputSchema: {
                 opportunity_id: z.number().int(),
                 mode: z.enum(['os', 'protocol', 'none']),
@@ -258,6 +306,25 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
         },
         async ({ opportunity_id, mode, data }: any) =>
             toResult(await callApi(app, 'POST', `/crm/opportunities/${opportunity_id}/win`, { body: { ...(data || {}), mode } })),
+    )
+
+    register(
+        'crm_opportunity_won_values',
+        {
+            title: 'CRM: ajustar valores depois de ganha',
+            description:
+                'Oportunidade já ganha com protocolo por comissão: corrige o valor total pago ao fornecedor/distribuidor (supplier_total; vazio = soma dos itens), a % ou o valor da comissão (commission_value vazio = pela %) e o modo Comissão + suporte. Refaz as cobranças pendentes do protocolo; recusa se alguma cobrança já foi faturada ou o protocolo está fechado/cancelado.',
+            inputSchema: {
+                opportunity_id: z.number().int(),
+                supplier_total: z.union([z.number(), z.string()]).optional(),
+                commission_percent: z.union([z.number(), z.string()]).optional(),
+                commission_value: z.union([z.number(), z.string()]).optional(),
+                commission_direct_services: z.boolean().optional(),
+            },
+            annotations: { destructiveHint: true, openWorldHint: false },
+        },
+        async ({ opportunity_id, ...body }: any) =>
+            toResult(await callApi(app, 'PUT', `/crm/opportunities/${opportunity_id}/won-values`, { body })),
     )
 
     register(

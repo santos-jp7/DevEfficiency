@@ -12,7 +12,7 @@ import { PricingError, buildRegisterData } from '../controllers/protocolsRegiste
 import { MAX_QUANTITY } from '../controllers/protocolsProductController'
 import { CommissionInputError, parseCommissionInput } from './commissionInput'
 import { PaymentTermsError, installmentsTotal, normalizeManual, normalizeTerms, saveInstallmentsInput } from './paymentTerms'
-import { amountDue } from './protocolCommission'
+import { amountDue, directTotal, hasDirectServices } from './protocolCommission'
 
 // Erro de validação/criação do lançamento avulso. status 500 = protocolo criado mas não liberado (ProtocolId preenchido).
 export class StandaloneError extends Error {
@@ -32,6 +32,7 @@ export type StandaloneInput = {
     CommissionSupplierId?: number | string | null
     commission_percent?: number | string | null
     commission_value?: number | string | null
+    commission_direct_services?: boolean
     // Condição de pagamento (ex.: "15/30/60") e/ou vencimentos manuais [{ due_date, value }].
     payment_terms?: string | null
     installments?: { due_date: string; value: number | string }[] | null
@@ -137,7 +138,8 @@ export async function createStandaloneProtocol(input: StandaloneInput): Promise<
                 const planned = installmentsTotal(normalizeManual(input.installments as any[]))
                 const registers = await Protocol_register.findAll({ where: { ProtocolId: protocol.id }, transaction: t })
                 const products = await Protocol_product.findAll({ where: { ProtocolId: protocol.id }, transaction: t })
-                const due = amountDue(protocol, registers, products)
+                // Comissão + suporte: os vencimentos são da cobrança direta ao cliente (serviços).
+                const due = hasDirectServices(protocol) ? directTotal(protocol, registers) : amountDue(protocol, registers, products)
                 if (Math.abs(planned - due) > 0.01)
                     throw new PricingError(`Os vencimentos somam ${planned.toFixed(2)}, mas o valor a cobrar é ${due.toFixed(2)}.`)
             }

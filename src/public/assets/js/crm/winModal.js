@@ -18,6 +18,7 @@
         commission_percent: o?.commission_percent ?? null,
         commission_value: o?.commission_value ?? null,
         commission_manual: !!o?.commission_manual,
+        commission_direct_services: !!o?.commission_direct_services,
         payment_terms: '',
         installments_manual: false,
         _installments: [],
@@ -38,6 +39,9 @@
             subtotal() {
                 return window.StandaloneItems.subtotal(this.form, this.hourlyRate, this.partnerPercent)
             },
+            services() {
+                return this.form.mode === 'protocol' ? window.StandaloneItems.servicesSubtotal(this.form, this.hourlyRate, this.partnerPercent) : 0
+            },
             net() {
                 return Math.max(this.subtotal - (Number(this.form.discount_value) || 0), 0)
             },
@@ -46,7 +50,7 @@
                 return id ? this.projects.filter((p) => p.ClientId === id) : []
             },
             toBill() {
-                return window.ProtocolCommission.isCommission(this.form) ? window.ProtocolCommission.expected(this.form, this.net) : this.net
+                return window.ProtocolCommission.isCommission(this.form) ? window.ProtocolCommission.due(this.form, this.net, this.services) : this.net
             },
             leadLabel() {
                 const l = this.o?.Lead
@@ -209,7 +213,7 @@
                         </div>
 
                         <div class="mt-3" v-if="form.mode !== 'none'">
-                            <protocol-commission :protocol="form" :net="form.mode === 'protocol' ? net : Number(o.estimated_value) || 0" :show-received="false"></protocol-commission>
+                            <protocol-commission :protocol="form" :net="form.mode === 'protocol' ? net : Number(o.estimated_value) || 0" :services="services" :show-received="false"></protocol-commission>
                             <payment-terms v-if="form.mode === 'protocol'" :protocol="form" :total="toBill"></payment-terms>
                         </div>
 
