@@ -14,6 +14,10 @@
         return Promise.all([get('/api/bitdefender/licenses?ClientId=' + clientId), get('/api/bitdefender/summary?ClientId=' + clientId)]).then(function (r) {
             var licenses = r[0] || []
             var t = (r[1] && r[1].totals) || {}
+            var c = (r[1] && r[1].clients && r[1].clients[0]) || {}
+            var stock = (c.stock_by_type || []).map(function (g) {
+                return '<li><b>' + esc(g.name) + '</b>: ' + g.count + ' licença(s)' + (g.months.length ? ' — ' + g.months.join(' + ') + ' meses' : '') + '</li>'
+            }).join('')
             var rows = licenses.map(function (l) {
                 var warn = l.status === 'Ativa' && l.days_left <= 30 ? ' class="table-warning"' : ''
                 return '<tr' + warn + '><td>' + esc(l.BitdefenderLicenseType && l.BitdefenderLicenseType.name) + '<div class="small text-muted">' + esc(l.description) +
@@ -24,6 +28,7 @@
                 '<a class="btn btn-sm btn-outline-dark" href="/bitdefender/?ClientId=' + encodeURIComponent(clientId) + '">Gerenciar</a></div>' +
                 '<div class="card-body"><p class="small mb-2">Ativas: <b>' + (t.active || 0) + '</b> · Contratadas: <b>' + (t.quantity || 0) +
                 '</b> · Em uso: <b>' + (t.used || 0) + '</b> · Livres: <b>' + (t.available || 0) + '</b> · Disponíveis p/ ativar: <b>' + (t.stock || 0) + '</b> · Vencem em 90 dias: <b>' + (t.expiring_90 || 0) + '</b></p>' +
+                (stock ? '<p class="small mb-1">Disponíveis para ativar, por tipo:</p><ul class="small">' + stock + '</ul>' : '') +
                 (rows ? '<div class="table-responsive"><table class="table table-sm border mb-0"><thead><tr><th>Tipo</th><th>Qtd.</th><th>Em uso</th><th>Livres</th><th>Status</th><th>Vencimento</th></tr></thead><tbody>' +
                     rows + '</tbody></table></div>' : '<p class="text-muted small mb-0">Nenhuma licença para este cliente.</p>') + '</div></div>'
             // Fora do elemento do Vue (#client), para a re-renderização da ficha não apagar o cartão.

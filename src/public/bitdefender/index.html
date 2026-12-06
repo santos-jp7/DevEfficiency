@@ -87,7 +87,7 @@
                             <td><a :href="'../clients/i?id=' + c.ClientId">{{c.name}}</a></td>
                             <td>{{c.active}} / {{c.licenses}}</td><td>{{c.quantity}}</td><td>{{c.used}}</td>
                             <td :class="c.available === 0 && c.quantity ? 'text-danger fw-bold' : 'text-success'">{{c.available}}</td>
-                            <td><span v-if="c.stock" class="badge bg-primary">{{c.stock}}<span v-if="c.stock_months"> · {{c.stock_months}} meses</span></span><span v-else>-</span></td>
+                            <td><div v-for="g in c.stock_by_type" class="small text-nowrap"><span class="badge bg-primary">{{g.count}}</span> {{g.name}}<span v-if="g.months.length" class="text-muted"> · {{g.months.join(' + ')}} meses</span></div><span v-if="!c.stock">-</span></td>
                             <td>{{c.next_expiration ? fmt(c.next_expiration) : '-'}}</td>
                             <td><span v-if="c.expiring_90" class="badge bg-warning text-dark">{{c.expiring_90}}</span></td>
                             <td><a href="#" @click.prevent="filterClient(c.ClientId)">ver licenças <i class="fa-solid fa-arrow-right"></i></a></td>

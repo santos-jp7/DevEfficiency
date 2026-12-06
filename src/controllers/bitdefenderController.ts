@@ -277,7 +277,7 @@ class bitdefenderController {
     static async summary(req: Req, res: FastifyReply) {
         const today = nowInBusinessTimezone().date
         const where: any = req.query.ClientId ? { ClientId: req.query.ClientId } : {}
-        const licenses = await BitdefenderLicense.findAll({ where, include: [{ model: Client, attributes: ['id', 'name'] }, BitdefenderLicenseType] })
+        const licenses = await BitdefenderLicense.findAll({ where, include: [{ model: Client, attributes: ['id', 'name'] }, BitdefenderLicenseType], order: [['id', 'ASC']] })
 
         const totals = { licenses: 0, active: 0, stock: 0, stock_quantity: 0, expired: 0, expiring_30: 0, expiring_90: 0, quantity: 0, used: 0, available: 0 }
         const byClient = new Map<number, any>()
@@ -286,7 +286,7 @@ class bitdefenderController {
         for (const l of licenses as any[]) {
             const days = l.expiresAt ? daysUntil(l.expiresAt, today) : Infinity
             const isActive = l.status === 'Ativa'
-            const c = byClient.get(l.ClientId) || { ClientId: l.ClientId, name: l.Client?.name, licenses: 0, active: 0, stock: 0, stock_quantity: 0, stock_months: 0, quantity: 0, used: 0, available: 0, next_expiration: null, expiring_90: 0 }
+            const c = byClient.get(l.ClientId) || { ClientId: l.ClientId, name: l.Client?.name, licenses: 0, active: 0, stock: 0, stock_quantity: 0, stock_by_type: [] as any[], quantity: 0, used: 0, available: 0, next_expiration: null, expiring_90: 0 }
             const t = byType.get(l.BitdefenderLicenseTypeId) || { id: l.BitdefenderLicenseTypeId, name: l.BitdefenderLicenseType?.name, unit: l.BitdefenderLicenseType?.unit, quantity: 0, used: 0, available: 0 }
 
             totals.licenses++
@@ -297,7 +297,18 @@ class bitdefenderController {
                 totals.stock_quantity += l.quantity
                 c.stock++
                 c.stock_quantity += l.quantity
-                c.stock_months += l.duration_months || 0
+                // Períodos de tipos diferentes não se somam: o estoque é agrupado por tipo, na ordem de ativação.
+                let group = c.stock_by_type.find((g: any) => g.BitdefenderLicenseTypeId === l.BitdefenderLicenseTypeId)
+                if (!group) {
+                    group = { BitdefenderLicenseTypeId: l.BitdefenderLicenseTypeId, name: l.BitdefenderLicenseType?.name, count: 0, quantity: 0, months: [] as number[], total_months: 0 }
+                    c.stock_by_type.push(group)
+                }
+                group.count++
+                group.quantity += l.quantity
+                if (l.duration_months) {
+                    group.months.push(l.duration_months)
+                    group.total_months += l.duration_months
+                }
             }
             if (isActive) {
                 totals.active++
