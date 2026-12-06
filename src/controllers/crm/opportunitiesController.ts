@@ -24,6 +24,7 @@ import {
     protocolValues,
     staleDays,
     syncSourceServiceOrder,
+    updateWonValues,
     winOpportunity,
 } from '../../utils/crm'
 import User from '../../models/User'
@@ -39,7 +40,7 @@ const include = [
     { model: Supplier, as: 'CommissionSupplier' },
     { model: Service_order, attributes: ['id', 'subject', 'status'] },
     { model: Service_order, as: 'SourceServiceOrder', attributes: ['id', 'subject', 'status'] },
-    { model: Protocol, attributes: ['id', 'status', 'billing_mode'] },
+    { model: Protocol, attributes: ['id', 'status', 'billing_mode', 'supplier_total', 'commission_direct_services'] },
     { model: User, as: 'Owner', attributes: ['id', 'username'] },
 ]
 
@@ -345,6 +346,19 @@ class opportunitiesController {
         try {
             const result = await winOpportunity(opportunity, (req.body || {}) as any)
             return res.status(201).send({ ...result, opportunity: await Opportunity.findByPk(opportunity.id, { include }) })
+        } catch (e) {
+            return handle(e, res)
+        }
+    }
+
+    // Depois de ganha: ajusta valor pago ao fornecedor e comissão do protocolo gerado (refaz as cobranças pendentes).
+    static async wonValues(req: Req, res: FastifyReply) {
+        const opportunity = await Opportunity.findByPk(req.params.id)
+        if (!opportunity) return res.status(404).send({ message: 'Oportunidade não encontrada.' })
+        try {
+            await updateWonValues(opportunity, req.body || {})
+            const values = await protocolValues([opportunity])
+            return res.send({ ...(await Opportunity.findByPk(opportunity.id, { include }))!.toJSON(), protocol_value: values.get(opportunity.id) ?? null })
         } catch (e) {
             return handle(e, res)
         }

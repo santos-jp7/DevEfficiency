@@ -67,6 +67,7 @@ class Opportunity extends Model<InferAttributes<Opportunity>, InferCreationAttri
     declare commission_percent: CreationOptional<number | null>
     declare commission_value: CreationOptional<number | null>
     declare commission_manual: CreationOptional<boolean>
+    declare commission_direct_services: CreationOptional<boolean>
 
     // OS de origem (oportunidade criada a partir de uma OS em aberto): ganhar move a OS para a fila; perder cancela.
     declare SourceServiceOrderId: CreationOptional<ForeignKey<Service_order['id']> | null>
@@ -101,6 +102,7 @@ Opportunity.init(
         commission_percent: money('commission_percent', 5),
         commission_value: money('commission_value', 10),
         commission_manual: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+        commission_direct_services: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
         source_os_prev_status: { type: DataTypes.STRING(40), allowNull: true },
         createdAt: DataTypes.DATE,
         updatedAt: DataTypes.DATE,

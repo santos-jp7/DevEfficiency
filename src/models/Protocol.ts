@@ -46,6 +46,11 @@ class Protocol extends Model<InferAttributes<Protocol>, InferCreationAttributes<
     declare commission_percent: CreationOptional<number | null>
     declare commission_value: CreationOptional<number | null>
     declare commission_manual: CreationOptional<boolean>
+    // Comissão + suporte: os serviços/despesas (registros) são cobrados direto do cliente (cobrança e NFS-e próprias);
+    // só os produtos/licenças vão pelo fornecedor.
+    declare commission_direct_services: CreationOptional<boolean>
+    // Valor pago ao fornecedor/distribuidor informado na mão (ex.: ajustado depois de ganhar no CRM). Vazio = soma dos itens.
+    declare supplier_total: CreationOptional<number | null>
 
     // Condição de pagamento: dias após a liberação (ex.: "15/30/60"); vazio = cobrança única pelas regras de sempre.
     // installments_manual = vencimentos/valores definidos à mão (ProtocolInstallment) em vez de calculados pela condição.
@@ -143,6 +148,19 @@ Protocol.init(
             type: DataTypes.BOOLEAN,
             allowNull: false,
             defaultValue: false,
+        },
+        commission_direct_services: {
+            type: DataTypes.BOOLEAN,
+            allowNull: false,
+            defaultValue: false,
+        },
+        supplier_total: {
+            type: DataTypes.DECIMAL(10, 2),
+            allowNull: true,
+            get() {
+                const v = this.getDataValue('supplier_total')
+                return v === null || v === undefined ? null : Number(v)
+            },
         },
         payment_terms: {
             type: DataTypes.STRING(60),

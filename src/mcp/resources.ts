@@ -74,7 +74,7 @@ export const resources: Resource[] = [
         name: 'protocols',
         path: '/protocols',
         description:
-            "Protocolos financeiros (acordo por OS, assinatura ou avulso). billing_mode 'Comissão': o fornecedor (CommissionSupplierId) cobra o cliente e a cobrança gerada é a da comissão contra o fornecedor; commission_value informado fixa o valor (senão é commission_percent sobre o total líquido)",
+            "Protocolos financeiros (acordo por OS, assinatura ou avulso). billing_mode 'Comissão': o fornecedor (CommissionSupplierId) cobra o cliente e a cobrança gerada é a da comissão contra o fornecedor; commission_value informado fixa o valor (senão é commission_percent sobre o total líquido, ou sobre supplier_total quando o valor pago ao fornecedor foi informado na mão); commission_direct_services=true (Comissão + suporte) cobra os registros (suporte) direto do cliente numa segunda cobrança/NFS-e",
         actions: ['list', 'get', 'update'],
         model: Protocol,
         queryHelp: 'ClientId, status, page, limit',

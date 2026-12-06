@@ -134,13 +134,16 @@ const app = new Vue({
                 (this.protocol?.Protocol_products?.reduce((s, v) => s + v.value, 0) || 0)
             )
         },
+        servicesTotal() {
+            return this.protocol?.Protocol_registers?.reduce((s, v) => s + v.value, 0) || 0
+        },
         discountedTotal() {
             return this.protocolGross - (Number(this.protocol?.discount_value) || 0)
         },
         // Direta: total líquido; comissão de terceiro: a comissão devida pelo fornecedor.
         amountDue() {
             return ProtocolCommission.isCommission(this.protocol)
-                ? ProtocolCommission.expected(this.protocol, this.discountedTotal)
+                ? ProtocolCommission.due(this.protocol, this.discountedTotal, this.servicesTotal)
                 : this.discountedTotal
         },
         // Valor ainda a cobrar (base dos vencimentos manuais).

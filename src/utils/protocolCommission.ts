@@ -10,15 +10,29 @@ type ProtocolLike = {
     commission_percent?: number | string | null
     commission_value?: number | string | null
     commission_manual?: boolean | null
+    commission_direct_services?: boolean | null
+    supplier_total?: number | string | null
 }
 type RegisterLike = { value: number | string; partner_discount_value?: number | string | null }
 type ProductLike = { value: number | string }
 
 export const isCommission = (protocol?: ProtocolLike | null) => protocol?.billing_mode === 'Comissão'
 
-// Total líquido que o cliente paga (ao fornecedor, no modo comissão).
+// Comissão + suporte: registros (serviço/despesa) cobrados direto do cliente; produtos pelo fornecedor.
+export const hasDirectServices = (protocol?: ProtocolLike | null) => isCommission(protocol) && !!protocol?.commission_direct_services
+
+// Parte cobrada direto do cliente num protocolo "Comissão + suporte" (registros, sem o desconto comercial).
+export function directTotal(protocol: ProtocolLike, registers: RegisterLike[]): number {
+    if (!hasDirectServices(protocol)) return 0
+    return summarizePricing(registers || [], [], 0).total_net
+}
+
+// Total que o cliente paga ao fornecedor (no modo comissão). Valor informado na mão (supplier_total) prevalece;
+// com "Comissão + suporte" só os produtos entram.
 export function protocolNetTotal(protocol: ProtocolLike, registers: RegisterLike[], products: ProductLike[]): number {
-    return summarizePricing(registers || [], products || [], protocol?.discount_value).total_net
+    if (isCommission(protocol) && protocol?.supplier_total !== null && protocol?.supplier_total !== undefined && protocol?.supplier_total !== '')
+        return round2(Number(protocol.supplier_total) || 0)
+    return summarizePricing(hasDirectServices(protocol) ? [] : registers || [], products || [], protocol?.discount_value).total_net
 }
 
 export function suggestedCommission(protocol: ProtocolLike, registers: RegisterLike[], products: ProductLike[]): number {
@@ -31,15 +45,18 @@ export function expectedCommission(protocol: ProtocolLike, registers: RegisterLi
     return suggestedCommission(protocol, registers, products)
 }
 
-// Quanto o protocolo precisa receber para ser fechado: total líquido (direto) ou a comissão (comissão).
+// Quanto o protocolo precisa receber para ser fechado: total líquido (direto), a comissão (comissão) ou
+// comissão + parte direta (comissão + suporte).
 export function amountDue(protocol: ProtocolLike, registers: RegisterLike[], products: ProductLike[]): number {
-    return isCommission(protocol)
-        ? expectedCommission(protocol, registers, products)
-        : protocolNetTotal(protocol, registers, products)
+    if (!isCommission(protocol)) return summarizePricing(registers || [], products || [], protocol?.discount_value).total_net
+    return round2(expectedCommission(protocol, registers, products) + directTotal(protocol, registers))
 }
 
 export type CommissionSummary = {
     mode: 'Direto' | 'Comissão'
+    direct_services: boolean
+    direct_total: number
+    supplier_total_manual: boolean
     supplier: { id: number; name: string } | null
     client_total: number
     percent: number | null
@@ -62,6 +79,9 @@ export function summarizeCommission(protocol: any): CommissionSummary | null {
 
     return {
         mode: 'Comissão',
+        direct_services: hasDirectServices(protocol),
+        direct_total: directTotal(protocol, registers),
+        supplier_total_manual: protocol?.supplier_total !== null && protocol?.supplier_total !== undefined,
         supplier: supplier ? { id: supplier.id, name: supplier.name } : null,
         client_total: protocolNetTotal(protocol, registers, products),
         percent: protocol?.commission_percent ?? null,
@@ -69,6 +89,6 @@ export function summarizeCommission(protocol: any): CommissionSummary | null {
         value,
         manual: !!protocol?.commission_manual,
         received,
-        pending: round2(Math.max(value - received, 0)),
+        pending: round2(Math.max(value + directTotal(protocol, registers) - received, 0)),
     }
 }

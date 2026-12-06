@@ -296,7 +296,7 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
         {
             title: 'CRM: ganhar oportunidade',
             description:
-                'Ganha a oportunidade e gera o resultado: cria o cliente (e contato) a partir do lead quando ainda não é cliente e, conforme mode, abre uma OS (mode=os: subject, gravidade, prazo, ProjectId), lança um protocolo avulso liberado para pagamento (mode=protocol: registers [{type Serviço|Despesa, description, estimated_hours|value}], products [{ProductId, value, quantity}], discount_value — gera cobrança ao cliente, ou ao fornecedor se billing_mode=Comissão) ou só marca como ganha (mode=none). Campos de cobrança (billing_mode, CommissionSupplierId, commission_percent, commission_value) vêm da oportunidade se omitidos.',
+                'Ganha a oportunidade e gera o resultado: cria o cliente (e contato) a partir do lead quando ainda não é cliente e, conforme mode, abre uma OS (mode=os: subject, gravidade, prazo, ProjectId), lança um protocolo avulso liberado para pagamento (mode=protocol: registers [{type Serviço|Despesa, description, estimated_hours|value}], products [{ProductId, value, quantity}], discount_value — gera cobrança ao cliente, ou ao fornecedor se billing_mode=Comissão) ou só marca como ganha (mode=none). Campos de cobrança (billing_mode, CommissionSupplierId, commission_percent, commission_value, commission_direct_services) vêm da oportunidade se omitidos. commission_direct_services=true (Comissão + suporte): produtos/licenças o cliente paga ao fornecedor (cobrança da comissão contra o fornecedor) e os registros (suporte) geram uma segunda cobrança/NFS-e direto ao cliente.',
             inputSchema: {
                 opportunity_id: z.number().int(),
                 mode: z.enum(['os', 'protocol', 'none']),
@@ -306,6 +306,25 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
         },
         async ({ opportunity_id, mode, data }: any) =>
             toResult(await callApi(app, 'POST', `/crm/opportunities/${opportunity_id}/win`, { body: { ...(data || {}), mode } })),
+    )
+
+    register(
+        'crm_opportunity_won_values',
+        {
+            title: 'CRM: ajustar valores depois de ganha',
+            description:
+                'Oportunidade já ganha com protocolo por comissão: corrige o valor total pago ao fornecedor/distribuidor (supplier_total; vazio = soma dos itens), a % ou o valor da comissão (commission_value vazio = pela %) e o modo Comissão + suporte. Refaz as cobranças pendentes do protocolo; recusa se alguma cobrança já foi faturada ou o protocolo está fechado/cancelado.',
+            inputSchema: {
+                opportunity_id: z.number().int(),
+                supplier_total: z.union([z.number(), z.string()]).optional(),
+                commission_percent: z.union([z.number(), z.string()]).optional(),
+                commission_value: z.union([z.number(), z.string()]).optional(),
+                commission_direct_services: z.boolean().optional(),
+            },
+            annotations: { destructiveHint: true, openWorldHint: false },
+        },
+        async ({ opportunity_id, ...body }: any) =>
+            toResult(await callApi(app, 'PUT', `/crm/opportunities/${opportunity_id}/won-values`, { body })),
     )
 
     register(

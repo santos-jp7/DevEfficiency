@@ -2,7 +2,7 @@ import Supplier from '../models/Supplier'
 
 export class CommissionInputError extends Error {}
 
-const COMMISSION_FIELDS = ['billing_mode', 'CommissionSupplierId', 'commission_percent', 'commission_value'] as const
+const COMMISSION_FIELDS = ['billing_mode', 'CommissionSupplierId', 'commission_percent', 'commission_value', 'commission_direct_services'] as const
 const blank = (v: any) => v === undefined || v === null || v === ''
 
 type CommissionFields = {
@@ -11,6 +11,7 @@ type CommissionFields = {
     commission_percent?: number | null
     commission_value?: number | null
     commission_manual?: boolean
+    commission_direct_services?: boolean
 }
 
 // Campos de cobrança por comissão vindos do corpo da requisição (protocolo ou oportunidade). Só mexe no que foi enviado:
@@ -28,6 +29,11 @@ export async function parseCommissionInput(
     if ('billing_mode' in body) {
         if (!['Direto', 'Comissão'].includes(body.billing_mode)) throw new CommissionInputError('Modo de cobrança inválido.')
         patch.billing_mode = body.billing_mode
+    }
+
+    if ('commission_direct_services' in body) {
+        const v = body.commission_direct_services
+        patch.commission_direct_services = v === true || v === 1 || v === '1' || v === 'true'
     }
 
     if ('CommissionSupplierId' in body) {
