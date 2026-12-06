@@ -237,7 +237,11 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
             const raw = String(cnpj || '').replace(/\D/g, '')
             if (raw.length !== 14) return errorResult('Informe um CNPJ com 14 dígitos.')
             try {
-                const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${raw}`, { signal: AbortSignal.timeout(15000) })
+                const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${raw}`, {
+                    // A BrasilAPI recusa (403) o User-Agent padrão do Node ("node").
+                    headers: { 'User-Agent': 'DevEfficiency/1.0', Accept: 'application/json' },
+                    signal: AbortSignal.timeout(15000),
+                })
                 if (res.status === 404) return errorResult(`CNPJ ${raw} não encontrado.`)
                 if (!res.ok) return errorResult(`Falha na consulta do CNPJ (HTTP ${res.status}).`)
                 const d: any = await res.json()
