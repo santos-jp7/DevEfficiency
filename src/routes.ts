@@ -54,6 +54,7 @@ import { previewBillingReminders, runBillingReminders, sendBillingReminder } fro
 import Billing from './models/Billing'
 import mcp from './mcp/server'
 import nfseController from './controllers/nfseController'
+import bitdefenderController from './controllers/bitdefenderController'
 
 const routes: FastifyPluginCallback = (instance, opts, next) => {
     instance.get('/', helloController.handler)
@@ -147,6 +148,27 @@ const routes: FastifyPluginCallback = (instance, opts, next) => {
     instance.post('/tickets/:id/messages', { preHandler: [isAuthed] }, ticketsController.message as any)
     instance.post('/tickets/:id/status', { preHandler: [isAuthed] }, ticketsController.status as any)
     instance.post('/tickets/:id/convert', { preHandler: [isAuthed] }, ticketsController.convert as any)
+
+    // Bitdefender (módulo opcional: tudo bloqueado quando bitdefender_enabled != true, exceto /settings).
+    const bd = { preHandler: [isAuthed, bitdefenderController.guard] }
+    instance.get('/bitdefender/settings', { preHandler: [isAuthed] }, bitdefenderController.settings as any)
+    instance.get('/bitdefender/summary', bd, bitdefenderController.summary as any)
+    instance.get('/bitdefender/license-types', bd, bitdefenderController.types as any)
+    instance.post('/bitdefender/license-types', bd, bitdefenderController.storeType as any)
+    instance.put('/bitdefender/license-types/:id', bd, bitdefenderController.updateType as any)
+    instance.delete('/bitdefender/license-types/:id', bd, bitdefenderController.destroyType as any)
+    instance.get('/bitdefender/licenses', bd, bitdefenderController.index as any)
+    instance.get('/bitdefender/licenses/:id', bd, bitdefenderController.show as any)
+    instance.post('/bitdefender/licenses', bd, bitdefenderController.store as any)
+    instance.put('/bitdefender/licenses/:id', bd, bitdefenderController.update as any)
+    instance.delete('/bitdefender/licenses/:id', bd, bitdefenderController.destroy as any)
+    instance.post('/bitdefender/licenses/:id/renew', bd, bitdefenderController.renew as any)
+    instance.post('/bitdefender/licenses/:id/tickets', bd, bitdefenderController.openTicket as any)
+    instance.get('/bitdefender/notifications', bd, bitdefenderController.notifications as any)
+    instance.post('/bitdefender/notifications/read-all', bd, bitdefenderController.readAllNotifications as any)
+    instance.post('/bitdefender/notifications/:id/read', bd, bitdefenderController.readNotification as any)
+    instance.post('/bitdefender/alerts/run', bd, bitdefenderController.runAlerts as any)
+    instance.post('/bitdefender/gravityzone/sync', bd, bitdefenderController.syncGravityZone as any)
 
     // CRM
     instance.get('/crm/leads', { preHandler: [isAuthed] }, leadsController.index as any)

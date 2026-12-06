@@ -8,6 +8,8 @@
                 { label: 'Chamados', href: '/tickets/' },
                 { label: 'Ordens de Serviço', href: '/service_orders/' },
                 { label: 'Assinaturas', href: '/subscriptions/' },
+                // Módulo opcional: só aparece com bitdefender_enabled = true (ver loadOptionalModules).
+                { label: 'Licenças Bitdefender', href: '/bitdefender/', module: 'bitdefender' },
                 { label: 'Protocolos', href: '/protocols/' },
             ],
         },
@@ -244,9 +246,52 @@
         })
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', inject)
-    } else {
+    // Módulos opcionais (desligados por padrão): o item é removido do menu se o módulo não estiver ativo,
+    // e o Bitdefender ganha um contador de notificações de vencimento não lidas.
+    function loadOptionalModules() {
+        var token = localStorage.getItem('token')
+        var type = localStorage.getItem('type')
+        if (!token || !type || !window.fetch) return removeModule('bitdefender')
+        var headers = { Authorization: type + ' ' + token }
+        fetch('/api/bitdefender/settings', { headers: headers })
+            .then(function (r) { return r.ok ? r.json() : null })
+            .then(function (s) {
+                if (!s || !s.enabled) return removeModule('bitdefender')
+                return fetch('/api/bitdefender/notifications', { headers: headers })
+                    .then(function (r) { return r.ok ? r.json() : null })
+                    .then(function (n) { if (n && n.unread) badgeModule('bitdefender', n.unread) })
+            })
+            .catch(function () { removeModule('bitdefender') })
+    }
+
+    function moduleLinks(name) {
+        var href = null
+        SECTIONS.forEach(function (s) { s.items.forEach(function (i) { if (i.module === name) href = i.href }) })
+        return href ? document.querySelectorAll('a[href="' + href + '"]') : []
+    }
+
+    function removeModule(name) {
+        var links = moduleLinks(name)
+        for (var i = 0; i < links.length; i++) {
+            var li = links[i].closest('li')
+            ;(li || links[i]).parentNode.removeChild(li || links[i])
+        }
+    }
+
+    function badgeModule(name, count) {
+        var links = moduleLinks(name)
+        for (var i = 0; i < links.length; i++)
+            links[i].insertAdjacentHTML('beforeend', ' <span class="badge bg-danger">' + count + '</span>')
+    }
+
+    function start() {
         inject()
+        loadOptionalModules()
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start)
+    } else {
+        start()
     }
 })()

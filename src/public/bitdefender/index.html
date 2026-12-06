@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Codlinx - Licenças Bitdefender</title>
+
+    <link href="../assets/css/bootstrap.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="../assets/fontawesome/css/all.min.css" />
+    <link rel="stylesheet" href="../assets/css/codlinx.css" />
+
+    <script src="../assets/js/vue.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2/dist/umd/popper.min.js"></script>
+    <script src="../assets/js/bootstrap.min.js"></script>
+    <script src="../assets/js/axios.min.js"></script>
+    <script src="../assets/js/moment.min.js"></script>
+    <style>
+        .u-expirada { background: #f8d7da !important; }
+        .u-critico { background: #fde2e1 !important; }
+        .u-alto { background: #fff3cd !important; }
+        .u-medio { background: #fffbe6 !important; }
+        .bd-kpi { min-width: 140px; }
+    </style>
+</head>
+
+<body>
+    <nav class="navbar bg-light">
+        <div class="container">
+            <a class="navbar-brand" href="/dashboard"><img src="../assets/img/logo_cabecalho.png" alt="Codlinx" width="40" height="40" /></a>
+        </div>
+    </nav>
+
+    <div class="container p-4" id="bitdefender">
+        <div v-if="disabled" class="alert alert-secondary">
+            O módulo de licenças Bitdefender está desativado. Para usar, em <a href="/config/">Configurações</a> defina
+            <code>bitdefender_enabled</code> = <code>true</code>.
+        </div>
+
+        <template v-else>
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap:8px">
+                <h5 class="mb-0"><i class="fa-solid fa-shield-halved me-1"></i> Licenças Bitdefender</h5>
+                <div class="d-flex" style="gap:6px">
+                    <button class="btn btn-dark btn-sm" @click="openLicense()"><i class="fa-solid fa-plus"></i> Nova licença</button>
+                    <button class="btn btn-outline-dark btn-sm" @click="runAlerts" title="Verificar vencimentos agora"><i class="fa-solid fa-bell"></i> Verificar alertas</button>
+                    <button class="btn btn-outline-dark btn-sm" @click="syncGz" :disabled="!settings.gravityzone || !settings.gravityzone.has_api_key"
+                        :title="settings.gravityzone && settings.gravityzone.has_api_key ? 'Sincronizar com o GravityZone' : 'Defina GRAVITYZONE_API_KEY no servidor'">
+                        <i class="fa-solid fa-rotate"></i> GravityZone
+                    </button>
+                </div>
+            </div>
+
+            <!-- KPIs -->
+            <div class="d-flex flex-wrap mb-3" style="gap:8px" v-if="summary.totals">
+                <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Ativas</small><h5 class="mb-0">{{summary.totals.active}}</h5></div></div>
+                <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Contratadas</small><h5 class="mb-0">{{summary.totals.quantity}}</h5></div></div>
+                <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Em uso</small><h5 class="mb-0">{{summary.totals.used}}</h5></div></div>
+                <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Disponíveis</small><h5 class="mb-0 text-success">{{summary.totals.available}}</h5></div></div>
+                <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Vencem em 30 dias</small><h5 class="mb-0 text-danger">{{summary.totals.expiring_30}}</h5></div></div>
+                <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Vencem em 90 dias</small><h5 class="mb-0 text-warning">{{summary.totals.expiring_90}}</h5></div></div>
+                <div class="card bd-kpi"><div class="card-body py-2"><small class="text-muted">Expiradas</small><h5 class="mb-0">{{summary.totals.expired}}</h5></div></div>
+            </div>
+
+            <ul class="nav nav-tabs mb-3">
+                <li class="nav-item" v-for="t in tabs"><a href="#" class="nav-link" :class="{active: tab === t.id}" @click.prevent="tab = t.id">
+                    {{t.label}} <span v-if="t.id === 'notifications' && notifications.unread" class="badge bg-danger">{{notifications.unread}}</span></a></li>
+            </ul>
+
+            <!-- Por cliente -->
+            <div v-if="tab === 'clients'" class="table-responsive">
+                <table class="table table-striped border">
+                    <thead><tr><th>Cliente</th><th>Licenças ativas</th><th>Contratadas</th><th>Em uso</th><th>Disponíveis</th><th>Próximo vencimento</th><th>A vencer (90d)</th><th></th></tr></thead>
+                    <tbody>
+                        <tr v-for="c in summary.clients">
+                            <td><a :href="'../clients/i?id=' + c.ClientId">{{c.name}}</a></td>
+                            <td>{{c.active}} / {{c.licenses}}</td><td>{{c.quantity}}</td><td>{{c.used}}</td>
+                            <td :class="c.available === 0 && c.quantity ? 'text-danger fw-bold' : 'text-success'">{{c.available}}</td>
+                            <td>{{c.next_expiration ? fmt(c.next_expiration) : '-'}}</td>
+                            <td><span v-if="c.expiring_90" class="badge bg-warning text-dark">{{c.expiring_90}}</span></td>
+                            <td><a href="#" @click.prevent="filterClient(c.ClientId)">ver licenças <i class="fa-solid fa-arrow-right"></i></a></td>
+                        </tr>
+                        <tr v-if="!summary.clients || !summary.clients.length"><td colspan="8" class="text-muted">Nenhuma licença cadastrada.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Licenças -->
+            <div v-if="tab === 'licenses'">
+                <div class="d-flex flex-wrap mb-2" style="gap:6px">
+                    <select class="form-select form-select-sm w-auto" v-model="filters.ClientId" @change="loadLicenses">
+                        <option value="">Todos os clientes</option>
+                        <option v-for="c in clients" :value="c.id">{{c.name}}</option>
+                    </select>
+                    <select class="form-select form-select-sm w-auto" v-model="filters.status" @change="loadLicenses">
+                        <option value="">Todos os status</option><option>Ativa</option><option>Suspensa</option><option>Expirada</option><option>Cancelada</option>
+                    </select>
+                    <select class="form-select form-select-sm w-auto" v-model="filters.BitdefenderLicenseTypeId" @change="loadLicenses">
+                        <option value="">Todos os tipos</option><option v-for="t in types" :value="t.id">{{t.name}}</option>
+                    </select>
+                    <select class="form-select form-select-sm w-auto" v-model="filters.expiring" @change="loadLicenses">
+                        <option value="">Qualquer vencimento</option><option value="30">Vencem em 30 dias</option><option value="60">Em 60 dias</option><option value="90">Em 90 dias</option>
+                    </select>
+                    <input class="form-control form-control-sm w-auto" placeholder="Buscar (descrição, chave, cliente)" v-model="filters.q" @keyup.enter="loadLicenses" />
+                </div>
+                <div class="table-responsive">
+                    <table class="table border">
+                        <thead><tr><th>#</th><th>Cliente</th><th>Tipo / descrição</th><th>Qtd.</th><th>Em uso</th><th>Disp.</th><th>Status</th><th>Vencimento</th><th>Origem</th><th></th></tr></thead>
+                        <tbody>
+                            <tr v-for="l in licenses" :class="l.status === 'Ativa' ? 'u-' + l.urgency : ''">
+                                <td>{{l.id}}</td>
+                                <td>{{l.Client && l.Client.name}}</td>
+                                <td><b>{{l.BitdefenderLicenseType && l.BitdefenderLicenseType.name}}</b><div class="small text-muted">{{l.description}}</div></td>
+                                <td>{{l.quantity}}</td><td>{{l.used}}</td><td>{{l.available}}</td>
+                                <td>{{l.status}}<span v-if="l.auto_renew" class="badge bg-info ms-1" title="Renovação automática: sem alertas">auto</span></td>
+                                <td class="text-nowrap">{{fmt(l.expiresAt)}}<div class="small" v-if="l.status === 'Ativa'">{{l.days_left > 0 ? l.days_left + ' dia(s)' : 'vencida'}}</div></td>
+                                <td><small>{{l.source}}</small></td>
+                                <td class="text-nowrap">
+                                    <button class="btn btn-sm btn-outline-dark" title="Detalhes / chamados" @click="openDetail(l)"><i class="fa-solid fa-eye"></i></button>
+                                    <button class="btn btn-sm btn-outline-dark" title="Editar" @click="openLicense(l)"><i class="fa-solid fa-pen"></i></button>
+                                    <button class="btn btn-sm btn-outline-success" title="Renovar" @click="openRenew(l)"><i class="fa-solid fa-arrows-rotate"></i></button>
+                                </td>
+                            </tr>
+                            <tr v-if="!licenses.length"><td colspan="10" class="text-muted">Nenhuma licença encontrada.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Tipos -->
+            <div v-if="tab === 'types'">
+                <button class="btn btn-sm btn-dark mb-2" @click="openType()"><i class="fa-solid fa-plus"></i> Novo tipo</button>
+                <table class="table table-striped border">
+                    <thead><tr><th>Nome</th><th>Descrição</th><th>SKU</th><th>Unidade</th><th>Código GravityZone</th><th>Ativo</th><th></th></tr></thead>
+                    <tbody>
+                        <tr v-for="t in allTypes">
+                            <td>{{t.name}}</td><td>{{t.description}}</td><td>{{t.sku}}</td><td>{{t.unit}}</td><td>{{t.gravityzone_product_code}}</td>
+                            <td>{{t.active ? 'Sim' : 'Não'}}</td>
+                            <td class="text-nowrap"><button class="btn btn-sm btn-outline-dark" @click="openType(t)"><i class="fa-solid fa-pen"></i></button>
+                                <button class="btn btn-sm btn-outline-danger" @click="removeType(t)"><i class="fa-solid fa-trash"></i></button></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Notificações -->
+            <div v-if="tab === 'notifications'">
+                <div class="d-flex mb-2" style="gap:6px">
+                    <button class="btn btn-sm btn-outline-dark" @click="readAll" :disabled="!notifications.unread">Marcar todas como lidas</button>
+                    <label class="form-check-label small ms-2"><input type="checkbox" class="form-check-input" v-model="showRead" @change="loadNotifications" /> mostrar lidas</label>
+                </div>
+                <ul class="list-group">
+                    <li class="list-group-item d-flex justify-content-between align-items-start" v-for="n in notifications.data" :class="{'list-group-item-warning': !n.read_at}">
+                        <div>
+                            <span class="badge bg-dark me-1">{{n.days_before}}d</span> {{n.message}}
+                            <div class="small text-muted">{{moment(n.createdAt).format('DD/MM/YYYY HH:mm')}}
+                                <a v-if="n.TicketId" :href="'../tickets/i?id=' + n.TicketId" class="ms-2">chamado #{{n.TicketId}}</a>
+                                <span v-if="n.email_sent" class="ms-2"><i class="fa-solid fa-envelope"></i> e-mail enviado</span></div>
+                        </div>
+                        <button v-if="!n.read_at" class="btn btn-sm btn-outline-secondary" @click="readOne(n)">lida</button>
+                    </li>
+                    <li class="list-group-item text-muted" v-if="!notifications.data.length">Sem notificações.</li>
+                </ul>
+            </div>
+        </template>
+
+        <!-- Modal licença -->
+        <div class="modal fade" id="licenseModal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">{{form.id ? 'Editar licença #' + form.id : 'Nova licença'}}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="row g-2">
+                    <div class="col-md-6"><label class="form-label">Cliente *</label>
+                        <select class="form-select" v-model="form.ClientId"><option :value="null" disabled>Selecione</option><option v-for="c in clients" :value="c.id">{{c.name}}</option></select></div>
+                    <div class="col-md-6"><label class="form-label">Tipo de licença *</label>
+                        <select class="form-select" v-model="form.BitdefenderLicenseTypeId"><option :value="null" disabled>Selecione</option><option v-for="t in types" :value="t.id">{{t.name}}</option></select></div>
+                    <div class="col-md-12"><label class="form-label">Descrição</label><input class="form-control" v-model="form.description" placeholder="Ex.: Servidores matriz" /></div>
+                    <div class="col-md-3"><label class="form-label">Quantidade *</label><input type="number" min="1" class="form-control" v-model.number="form.quantity" /></div>
+                    <div class="col-md-3"><label class="form-label">Em uso</label><input type="number" min="0" class="form-control" v-model.number="form.used" /></div>
+                    <div class="col-md-3"><label class="form-label">Início</label><input type="date" class="form-control" v-model="form.startsAt" /></div>
+                    <div class="col-md-3"><label class="form-label">Vencimento *</label><input type="date" class="form-control" v-model="form.expiresAt" /></div>
+                    <div class="col-md-4"><label class="form-label">Status</label>
+                        <select class="form-select" v-model="form.status"><option>Ativa</option><option>Suspensa</option><option>Expirada</option><option>Cancelada</option></select></div>
+                    <div class="col-md-8"><label class="form-label">Chave da licença</label><input class="form-control" v-model="form.license_key" /></div>
+                    <div class="col-md-6"><label class="form-label">ID da empresa no GravityZone</label><input class="form-control" v-model="form.gravityzone_company_id" placeholder="companyId (para sincronizar)" /></div>
+                    <div class="col-md-6 d-flex align-items-end"><label class="form-check-label"><input type="checkbox" class="form-check-input" v-model="form.auto_renew" /> Renovação automática (não gera alertas)</label></div>
+                    <div class="col-md-12"><label class="form-label">Observações</label><textarea class="form-control" rows="2" v-model="form.notes"></textarea></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button v-if="form.id" class="btn btn-outline-danger me-auto" @click="removeLicense">Excluir</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button class="btn btn-dark" @click="saveLicense" :disabled="saving">Salvar</button>
+            </div>
+        </div></div></div>
+
+        <!-- Modal renovar -->
+        <div class="modal fade" id="renewModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">Renovar licença #{{renew.id}}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted">Vencimento atual: {{fmt(renew.current)}}. Os alertas reiniciam para o novo vencimento.</p>
+                <label class="form-label">Novo vencimento *</label><input type="date" class="form-control mb-2" v-model="renew.expiresAt" />
+                <label class="form-label">Nova quantidade (opcional)</label><input type="number" min="1" class="form-control mb-2" v-model.number="renew.quantity" />
+                <label class="form-check-label"><input type="checkbox" class="form-check-input" v-model="renew.resolve_ticket" /> Resolver o chamado de renovação aberto</label>
+            </div>
+            <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success" @click="saveRenew">Renovar</button></div>
+        </div></div></div>
+
+        <!-- Modal tipo -->
+        <div class="modal fade" id="typeModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">{{typeForm.id ? 'Editar tipo' : 'Novo tipo de licença'}}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <label class="form-label">Nome *</label><input class="form-control mb-2" v-model="typeForm.name" placeholder="GravityZone Business Security Premium" />
+                <label class="form-label">Descrição</label><textarea class="form-control mb-2" rows="2" v-model="typeForm.description"></textarea>
+                <div class="row g-2">
+                    <div class="col"><label class="form-label">SKU</label><input class="form-control" v-model="typeForm.sku" /></div>
+                    <div class="col"><label class="form-label">Unidade</label><input class="form-control" v-model="typeForm.unit" placeholder="endpoints" /></div>
+                </div>
+                <label class="form-label mt-2">Código do produto no GravityZone</label><input class="form-control mb-2" v-model="typeForm.gravityzone_product_code" />
+                <label class="form-check-label"><input type="checkbox" class="form-check-input" v-model="typeForm.active" /> Ativo</label>
+            </div>
+            <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-dark" @click="saveType">Salvar</button></div>
+        </div></div></div>
+
+        <!-- Modal detalhe -->
+        <div class="modal fade" id="detailModal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">Licença #{{detail.id}} — {{detail.Client && detail.Client.name}}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body" v-if="detail.id">
+                <p class="mb-1"><b>{{detail.BitdefenderLicenseType && detail.BitdefenderLicenseType.name}}</b> {{detail.description}}</p>
+                <p class="small">Uso: {{detail.used}} de {{detail.quantity}} ({{detail.available}} disponíveis) · Vence em {{fmt(detail.expiresAt)}} ({{detail.days_left}} dias) · {{detail.status}}
+                    <span v-if="detail.gravityzone_synced_at"> · GravityZone sincronizado em {{moment(detail.gravityzone_synced_at).format('DD/MM/YYYY HH:mm')}}</span></p>
+
+                <div class="d-flex justify-content-between align-items-center"><h6 class="mb-0">Chamados</h6>
+                    <a class="btn btn-sm btn-outline-dark" :href="'../tickets/?BitdefenderLicenseId=' + detail.id">ver na base de chamados</a></div>
+                <ul class="list-group my-2">
+                    <li class="list-group-item" v-for="t in detail.tickets"><a :href="'../tickets/i?id=' + t.id">#{{t.id}}</a> {{t.subject}} <span class="badge bg-secondary">{{t.status}}</span></li>
+                    <li class="list-group-item text-muted" v-if="!detail.tickets.length">Nenhum chamado.</li>
+                </ul>
+                <div class="input-group input-group-sm mb-3">
+                    <input class="form-control" v-model="newTicket.subject" placeholder="Assunto do novo chamado" />
+                    <button class="btn btn-dark" @click="createTicket">Abrir chamado</button>
+                </div>
+
+                <h6>Alertas disparados</h6>
+                <ul class="list-group">
+                    <li class="list-group-item small" v-for="a in detail.alerts">{{moment(a.createdAt).format('DD/MM/YYYY')}} · {{a.days_before}} dias · {{a.message}}</li>
+                    <li class="list-group-item text-muted small" v-if="!detail.alerts.length">Nenhum alerta ainda.</li>
+                </ul>
+            </div>
+        </div></div></div>
+    </div>
+
+    <script src="../assets/js/bitdefender/index.js"></script>
+    <script src="../assets/js/nav.js"></script>
+</body>
+
+</html>

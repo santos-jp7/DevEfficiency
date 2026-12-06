@@ -41,6 +41,8 @@ class Ticket extends Model<InferAttributes<Ticket>, InferCreationAttributes<Tick
     declare ProjectId: CreationOptional<ForeignKey<Project['id']> | null>
     declare ContactId: CreationOptional<ForeignKey<Contact['id']> | null>
     declare ServiceOrderId: CreationOptional<ForeignKey<Service_order['id']> | null>
+    // Módulo Bitdefender (opcional): licença a que o chamado se refere.
+    declare BitdefenderLicenseId: CreationOptional<ForeignKey<number> | null>
 
     declare createdAt: CreationOptional<Date>
     declare updatedAt: CreationOptional<Date>

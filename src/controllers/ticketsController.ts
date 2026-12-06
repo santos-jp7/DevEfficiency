@@ -27,6 +27,7 @@ class ticketsController {
         const where: any = {}
         if (status) where.status = { [Op.in]: String(status).split(',') }
         if (ClientId) where.ClientId = ClientId
+        if (req.query.BitdefenderLicenseId) where.BitdefenderLicenseId = req.query.BitdefenderLicenseId
         if (q) where[Op.or] = [{ subject: { [Op.like]: `%${q}%` } }, { requester_name: { [Op.like]: `%${q}%` } }]
 
         const size = Math.min(Number(limit) || 20, 200)
