@@ -76,3 +76,20 @@ test('ganha no CRM: valor pago ao fornecedor pode ser corrigido e refaz a cobran
     r = await call(O.wonValues, { params: { id: opp.id }, body: { supplier_total: 1800 } })
     assert.equal(r.code, 400)
 })
+
+test('ganhar em modo OS por comissão leva o valor da oportunidade ao protocolo', async () => {
+    const opp = await M.Opportunity.create({
+        title: 'Licenças via OS',
+        ClientId: s.client.id,
+        stage: 'Negociação',
+        estimated_value: 13104,
+        billing_mode: 'Comissão',
+        CommissionSupplierId: s.supplier.id,
+        commission_percent: 24,
+    })
+    const r = await call(O.win, { params: { id: opp.id }, body: { mode: 'os' } })
+    assert.equal(r.code, 201, JSON.stringify(r.body))
+    const p = await M.Protocol.findByPk(r.body.ProtocolId)
+    assert.equal(p.supplier_total, 13104)
+    assert.equal(p.commission_value, 3144.96)
+})
