@@ -14,6 +14,9 @@ class BitdefenderLicenseType extends Model<InferAttributes<BitdefenderLicenseTyp
     // Identificador do produto na API do GravityZone (para casar licenças na sincronização).
     declare gravityzone_product_code: CreationOptional<string | null>
     declare active: CreationOptional<boolean>
+    // Add-on (Full Disk Encryption, Patch Management...): a API do GravityZone devolve só a licença principal da
+    // empresa, então a sincronização não mexe em licenças de add-on.
+    declare is_addon: CreationOptional<boolean>
 
     declare createdAt: CreationOptional<Date>
     declare updatedAt: CreationOptional<Date>
@@ -28,6 +31,7 @@ BitdefenderLicenseType.init(
         unit: { type: DataTypes.STRING(32), allowNull: false, defaultValue: 'endpoints' },
         gravityzone_product_code: { type: DataTypes.STRING(64), allowNull: true },
         active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+        is_addon: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
         createdAt: DataTypes.DATE,
         updatedAt: DataTypes.DATE,
     },

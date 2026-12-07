@@ -10,7 +10,7 @@ import { TicketError, changeStatus, createTicket } from '../utils/tickets'
 import { nowInBusinessTimezone } from '../utils/payablesAlert'
 import { bitdefenderSettings, isBitdefenderEnabled } from '../utils/bitdefender/settings'
 import { available, daysUntil, expiryFor, suggestedStart, urgencyOf } from '../utils/bitdefender/schedule'
-import { runBitdefenderAlerts } from '../utils/bitdefender/alerts'
+import { resolveRenewalTickets, runBitdefenderAlerts } from '../utils/bitdefender/alerts'
 import { syncGravityZone, testGravityZone } from '../utils/bitdefender/gravityzone'
 import seedBitdefenderTypes from '../seeds/bitdefenderTypesSeed'
 
@@ -99,18 +99,18 @@ class bitdefenderController {
     }
 
     static async storeType(req: Req, res: FastifyReply) {
-        const { name, description, sku, unit, gravityzone_product_code, active } = req.body
+        const { name, description, sku, unit, gravityzone_product_code, active, is_addon } = req.body
         if (!name?.trim()) return res.status(400).send({ message: 'Informe o nome do tipo de licença.' })
         return res.send(
-            await BitdefenderLicenseType.create({ name: name.trim(), description, sku, unit: unit || 'endpoints', gravityzone_product_code, active }),
+            await BitdefenderLicenseType.create({ name: name.trim(), description, sku, unit: unit || 'endpoints', gravityzone_product_code, active, is_addon: !!is_addon }),
         )
     }
 
     static async updateType(req: Req, res: FastifyReply) {
         const type = await BitdefenderLicenseType.findByPk(req.params.id)
         if (!type) return res.status(404).send({ message: 'Tipo não encontrado.' })
-        const { name, description, sku, unit, gravityzone_product_code, active } = req.body
-        await type.update({ name: name ?? type.name, description, sku, unit, gravityzone_product_code, active })
+        const { name, description, sku, unit, gravityzone_product_code, active, is_addon } = req.body
+        await type.update({ name: name ?? type.name, description, sku, unit, gravityzone_product_code, active, ...(is_addon !== undefined ? { is_addon: !!is_addon } : {}) })
         return res.send(type)
     }
 
@@ -211,18 +211,8 @@ class bitdefenderController {
         const previous = license.expiresAt
         await license.update({ expiresAt, status: 'Ativa', ...(quantity ? { quantity: Number(quantity) } : {}) })
 
-        if (resolve_ticket) {
-            const open = await Ticket.findAll({
-                where: { BitdefenderLicenseId: license.id, status: { [Op.in]: ['Aberto', 'Em análise', 'Aguardando cliente', 'Respondido'] } } as any,
-            })
-            for (const t of open) {
-                try {
-                    await changeStatus(t, 'Resolvido', `Licença renovada: vencimento de ${previous} para ${expiresAt}.`, (req as any).__user?.user?.username || null)
-                } catch (err) {
-                    console.error('[bitdefender] falha ao resolver chamado', err)
-                }
-            }
-        }
+        if (resolve_ticket)
+            await resolveRenewalTickets(license.id, `Licença renovada: vencimento de ${previous} para ${expiresAt}.`, (req as any).__user?.user?.username || null)
         return res.send(license)
     }
 

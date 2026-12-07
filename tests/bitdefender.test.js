@@ -141,3 +141,40 @@ test('banco antigo (vencimento obrigatório) é corrigido no boot e aceita licen
     const r = await call(ctrl.store, { body: { ClientId: client.id, BitdefenderLicenseTypeId: type.id, quantity: 3, status: 'Disponível', duration_months: 12 } })
     assert.strictEqual(r.code, 200)
 })
+
+test('sincronização GravityZone: só a licença ativa principal; disponíveis e add-ons intactos; chamado resolvido', async () => {
+    process.env.GRAVITYZONE_API_KEY = 'test'
+    const { GravityZoneClient } = load('providers/GravityZone')
+    const api = {
+        metal: { licenseKey: 'FFQTPUBP5AWU', totalSlots: 70, usedSlots: 69, expiryDate: '2027-12-01T11:40:30' },
+        diam: { licenseKey: 'HM24YR85JUEE', totalSlots: 100, usedSlots: 100, expiryDate: '2029-09-17T13:47:40' },
+    }
+    GravityZoneClient.prototype.getLicenseInfo = async (companyId) => api[companyId]
+    const Type = load('models/BitdefenderLicenseType').default
+    const License = load('models/BitdefenderLicense').default
+    const bs = (await call(ctrl.storeType, { body: { name: 'BS Sync' } })).body
+    const fde = (await call(ctrl.storeType, { body: { name: 'FDE Sync', is_addon: true } })).body
+    assert.strictEqual((await Type.findByPk(fde.id)).is_addon, true)
+
+    const metal = await Client.create({ name: 'Metal' })
+    const mk = (o) => License.create({ ClientId: metal.id, gravityzone_company_id: 'metal', quantity: 10, used: 0, ...o })
+    const bsActive = await mk({ BitdefenderLicenseTypeId: bs.id, license_key: 'FFQTPUBP5AWU', expiresAt: '2026-12-01' })
+    const bsStock = await mk({ BitdefenderLicenseTypeId: bs.id, license_key: 'JFRCFS2WMT64', status: 'Disponível', duration_months: 36, quantity: 70 })
+    const fdeActive = await mk({ BitdefenderLicenseTypeId: fde.id, license_key: 'HVPHM8Q833D8', expiresAt: '2027-12-01', quantity: 70, used: 5 })
+    const ticket = await Ticket.create({ subject: 'Renovação', ClientId: metal.id, BitdefenderLicenseId: bsActive.id })
+
+    const diam = await Client.create({ name: 'Diam' })
+    const dBs = await License.create({ ClientId: diam.id, gravityzone_company_id: 'diam', BitdefenderLicenseTypeId: bs.id, quantity: 1, expiresAt: '2029-09-17' })
+    const dFde = await License.create({ ClientId: diam.id, gravityzone_company_id: 'diam', BitdefenderLicenseTypeId: fde.id, quantity: 7, used: 3, expiresAt: '2029-09-17' })
+
+    const r = await load('utils/bitdefender/gravityzone').syncGravityZone()
+    assert.deepStrictEqual([r.synced, r.unmatched.length, r.tickets_resolved], [2, 0, 1])
+
+    await Promise.all([bsActive, bsStock, fdeActive, ticket, dBs, dFde].map((m) => m.reload()))
+    assert.deepStrictEqual([bsActive.quantity, bsActive.used, bsActive.expiresAt], [70, 69, '2027-12-01'])
+    assert.deepStrictEqual([bsStock.status, bsStock.expiresAt ?? null, bsStock.quantity, bsStock.gravityzone_license_key ?? null], ['Disponível', null, 70, null])
+    assert.deepStrictEqual([fdeActive.quantity, fdeActive.used], [70, 5])
+    assert.strictEqual(ticket.status, 'Resolvido')
+    assert.deepStrictEqual([dBs.quantity, dBs.license_key], [100, 'HM24YR85JUEE'])
+    assert.deepStrictEqual([dFde.quantity, dFde.used], [7, 3])
+})

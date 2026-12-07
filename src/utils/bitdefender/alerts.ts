@@ -9,6 +9,7 @@ import TicketMessage from '../../models/TicketMessage'
 import { nowInBusinessTimezone } from '../payablesAlert'
 import { parseEmails, sendAlertEmail } from '../resendMail'
 import { emailLayout, infoBox } from '../emailTemplates'
+import { changeStatus } from '../tickets'
 import { bitdefenderSettings, isBitdefenderEnabled } from './settings'
 import { available, currentMilestone, daysUntil, gravidadeOf } from './schedule'
 
@@ -154,4 +155,19 @@ async function emailTeam(fired: { license: any; days: number; daysLeft: number; 
     } catch (err) {
         console.error('[bitdefender] falha ao enviar e-mail de alerta', err)
     }
+}
+
+// Resolve os chamados abertos da licença (renovação concluída). Devolve quantos foram resolvidos.
+export async function resolveRenewalTickets(licenseId: number, note: string, author: string | null = null): Promise<number> {
+    const open = await Ticket.findAll({ where: { BitdefenderLicenseId: licenseId, status: { [Op.in]: OPEN_TICKET_STATUSES } } as any })
+    let resolved = 0
+    for (const t of open) {
+        try {
+            await changeStatus(t, 'Resolvido', note, author)
+            resolved++
+        } catch (err) {
+            console.error(`[bitdefender] falha ao resolver o chamado #${t.id}`, err)
+        }
+    }
+    return resolved
 }

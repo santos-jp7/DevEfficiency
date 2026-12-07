@@ -211,8 +211,10 @@ new Vue({
         async syncGz() {
             try {
                 const { data } = await __api__.post('/api/bitdefender/gravityzone/sync', {})
-                const errors = (data.errors || []).map((e) => '• Licença #' + e.id + ': ' + e.message).join('\n')
-                alert(data.skipped || data.synced + ' licença(s) sincronizada(s)' + (errors ? ', ' + data.errors.length + ' erro(s):\n\n' + errors : '.'))
+                const lines = (data.errors || []).map((e) => '• Licença #' + e.id + ': ' + e.message)
+                    .concat((data.unmatched || []).map((u) => '• Empresa ' + u.companyId + ': ' + u.message))
+                alert(data.skipped || data.synced + ' licença(s) sincronizada(s)' + (data.tickets_resolved ? ', ' + data.tickets_resolved + ' chamado(s) de renovação resolvido(s)' : '') +
+                    (lines.length ? '\n\nVerificar:\n' + lines.join('\n') : '.'))
                 await this.reload()
             } catch (err) {
                 this.fail(err)

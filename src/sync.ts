@@ -50,6 +50,7 @@ import Nfse, { NFSE_STATUSES } from './models/Nfse'
 import BitdefenderLicenseType from './models/BitdefenderLicenseType'
 import BitdefenderLicense from './models/BitdefenderLicense'
 import BitdefenderAlert from './models/BitdefenderAlert'
+import { markDefaultAddons } from './seeds/bitdefenderTypesSeed'
 
 // O `sync({ alter })` do Sequelize não amplia ENUMs já existentes no MySQL. Quando um valor novo é
 // acrescentado ao model, esta função (idempotente) atualiza a coluna sem mexer em nulidade/default.
@@ -143,6 +144,7 @@ async function syncModels(): Promise<true> {
     await ensureEnumValues('email_logs', 'status', ['teste'])
     // Módulo Bitdefender: tabelas sempre criadas (vazias não atrapalham); o uso é ligado por bitdefender_enabled.
     await BitdefenderLicenseType.sync({ alter: { drop: false } })
+    await markDefaultAddons()
     await BitdefenderLicense.sync({ alter: { drop: false } })
     await ensureEnumValues('bitdefender_licenses', 'status', ['Disponível'])
     // Licença Disponível (em estoque) ainda não tem vencimento.

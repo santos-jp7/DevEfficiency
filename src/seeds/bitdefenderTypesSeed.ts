@@ -17,7 +17,15 @@ const DEFAULT_TYPES = [
     { name: 'GravityZone Cloud MSP Security', unit: 'endpoints', description: 'Licenciamento mensal MSP por uso.' },
 ]
 
+// Nomes dos add-ons do catálogo padrão (marcados como add-on uma única vez, quando a coluna é criada).
+export const ADDON_TYPE_NAMES = ['GravityZone EDR Cloud', 'GravityZone Full Disk Encryption', 'GravityZone Patch Management']
+
+export async function markDefaultAddons(): Promise<void> {
+    if (await BitdefenderLicenseType.count({ where: { is_addon: true } })) return
+    await BitdefenderLicenseType.update({ is_addon: true }, { where: { name: ADDON_TYPE_NAMES } })
+}
+
 export default async function seedBitdefenderTypes(): Promise<void> {
     if (await BitdefenderLicenseType.count()) return
-    await BitdefenderLicenseType.bulkCreate(DEFAULT_TYPES)
+    await BitdefenderLicenseType.bulkCreate(DEFAULT_TYPES.map((t) => ({ ...t, is_addon: ADDON_TYPE_NAMES.includes(t.name) })))
 }
