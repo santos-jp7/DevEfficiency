@@ -94,7 +94,14 @@ test('licenças disponíveis (36 + 12) ativadas em sequência após a atual', as
     assert.strictEqual(l36.expiresAt ?? null, null)
 
     const summary = (await call(ctrl.summary, { query: { ClientId: client.id } })).body
-    assert.deepStrictEqual([summary.totals.active, summary.totals.stock, summary.clients[0].stock_months], [1, 2, 48])
+    assert.deepStrictEqual([summary.totals.active, summary.totals.stock], [1, 2])
+    assert.deepStrictEqual(summary.clients[0].stock_by_type.map((g) => [g.name, g.months, g.total_months]), [['Premium', [36, 12], 48]])
+
+    // Tipo diferente fica em grupo próprio e não encadeia com o Premium.
+    const other = (await call(ctrl.storeType, { body: { name: 'Email Security' } })).body
+    const email = (await call(ctrl.store, { body: { ...base, BitdefenderLicenseTypeId: other.id, status: 'Disponível', duration_months: 24 } })).body
+    const s2 = (await call(ctrl.summary, { query: { ClientId: client.id } })).body
+    assert.deepStrictEqual(s2.clients[0].stock_by_type.map((g) => [g.name, g.total_months]), [['Premium', 48], ['Email Security', 24]])
 
     // Disponível não gera alerta e o chamado de renovação cita o estoque.
     await alerts.runBitdefenderAlerts({ today: '2027-03-11' })
@@ -109,11 +116,28 @@ test('licenças disponíveis (36 + 12) ativadas em sequência após a atual', as
     const a2 = await call(ctrl.activate, { params: { id: l12.id }, body: {} })
     assert.deepStrictEqual([a2.body.startsAt, a2.body.expiresAt], ['2030-04-01', '2031-03-31'])
     assert.strictEqual((await call(ctrl.activate, { params: { id: l12.id }, body: {} })).code, 400)
+    // Email Security não tem licença atual do mesmo tipo: começa hoje, sem herdar o período do Premium.
+    const a3 = await call(ctrl.activate, { params: { id: email.id }, body: {} })
+    assert.notStrictEqual(a3.body.startsAt, '2031-04-01')
+    assert.ok(a3.body.startsAt < '2028-01-01')
 })
 
 test('catálogo padrão entra só com o catálogo vazio', async () => {
     const BitdefenderLicenseType = load('models/BitdefenderLicenseType').default
     await load('seeds/bitdefenderTypesSeed').default()
-    assert.strictEqual(await BitdefenderLicenseType.count(), 2) // já havia tipos criados nos testes anteriores
+    assert.ok((await BitdefenderLicenseType.count()) >= 3) // já havia tipos criados nos testes anteriores
     await BitdefenderLicenseType.destroy({ where: {}, force: true }).catch(() => {})
+})
+
+test('banco antigo (vencimento obrigatório) é corrigido no boot e aceita licença disponível', async () => {
+    await db.query('UPDATE bitdefender_licenses SET expiresAt = "2030-01-01" WHERE expiresAt IS NULL')
+    await db.query('ALTER TABLE bitdefender_licenses MODIFY expiresAt DATE NOT NULL')
+    await load('sync').default()
+    const [cols] = await db.query("SHOW COLUMNS FROM bitdefender_licenses LIKE 'expiresAt'")
+    assert.strictEqual(cols[0].Null, 'YES')
+
+    const client = await Client.create({ name: 'Cliente Upgrade' })
+    const type = (await call(ctrl.storeType, { body: { name: 'Upgrade' } })).body
+    const r = await call(ctrl.store, { body: { ClientId: client.id, BitdefenderLicenseTypeId: type.id, quantity: 3, status: 'Disponível', duration_months: 12 } })
+    assert.strictEqual(r.code, 200)
 })

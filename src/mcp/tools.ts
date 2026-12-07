@@ -265,7 +265,7 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
                 'notifications: alertas não lidos (query.all=1 inclui lidos). read_all: marca todos como lidos. ' +
                 'run: verifica vencimentos agora (idempotente; gera alerta, e-mail e chamado do marco atual). sync_gravityzone: sincroniza com o GravityZone (id opcional = uma licença).',
             inputSchema: {
-                action: z.enum(['notifications', 'read_all', 'run', 'sync_gravityzone']),
+                action: z.enum(['notifications', 'read_all', 'run', 'sync_gravityzone', 'test_gravityzone']),
                 id: z.number().int().optional(),
                 query: queryShape,
             },
@@ -274,6 +274,7 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
         async ({ action, id, query }: any) => {
             if (action === 'notifications') return toResult(await callApi(app, 'GET', '/bitdefender/notifications', { query }))
             if (action === 'read_all') return toResult(await callApi(app, 'POST', '/bitdefender/notifications/read-all'))
+            if (action === 'test_gravityzone') return toResult(await callApi(app, 'POST', '/bitdefender/gravityzone/test'))
             if (action === 'run') return toResult(await callApi(app, 'POST', '/bitdefender/alerts/run'))
             return toResult(await callApi(app, 'POST', '/bitdefender/gravityzone/sync', { body: id ? { licenseId: id } : {} }))
         },

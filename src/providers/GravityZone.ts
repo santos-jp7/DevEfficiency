@@ -23,7 +23,17 @@ export type GzLicenseInfo = {
 
 export class GravityZoneClient {
     private id = 0
-    constructor(private baseUrl: string, private apiKey: string = process.env.GRAVITYZONE_API_KEY || '') {}
+    private apiKey: string
+
+    constructor(private baseUrl: string, apiKey: string = process.env.GRAVITYZONE_API_KEY || '') {
+        // Chave colada no .env/compose costuma vir com espaços, quebra de linha ou aspas: tudo isso dá 401.
+        this.apiKey = cleanKey(apiKey)
+        this.baseUrl = (baseUrl || '').trim().replace(/\/+$/, '')
+    }
+
+    get endpoint() {
+        return this.baseUrl
+    }
 
     get configured() {
         return !!this.apiKey && !!this.baseUrl
@@ -73,4 +83,11 @@ export class GravityZoneClient {
             perPage,
         })
     }
+}
+
+export function cleanKey(raw: string): string {
+    return String(raw || '')
+        .trim()
+        .replace(/^['"]+|['"]+$/g, '')
+        .replace(/\s+/g, '')
 }

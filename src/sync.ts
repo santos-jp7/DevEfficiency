@@ -70,6 +70,12 @@ async function ensureEnumValues(table: string, column: string, values: readonly 
     await db.query(`ALTER TABLE \`${table}\` MODIFY \`${column}\` ENUM(${list}) ${nullable}${fallback}`)
 }
 
+// O `sync({ alter })` nem sempre remove o NOT NULL de colunas já existentes. Idempotente: só altera se ainda for NOT NULL.
+async function ensureNullable(table: string, column: string, definition: string) {
+    const [rows] = (await db.query(`SHOW COLUMNS FROM \`${table}\` LIKE '${column}'`)) as any[]
+    if (rows?.[0]?.Null === 'NO') await db.query(`ALTER TABLE \`${table}\` MODIFY \`${column}\` ${definition} NULL`)
+}
+
 async function syncModels(): Promise<true> {
     await User.sync()
 
@@ -139,6 +145,8 @@ async function syncModels(): Promise<true> {
     await BitdefenderLicenseType.sync({ alter: { drop: false } })
     await BitdefenderLicense.sync({ alter: { drop: false } })
     await ensureEnumValues('bitdefender_licenses', 'status', ['Disponível'])
+    // Licença Disponível (em estoque) ainda não tem vencimento.
+    await ensureNullable('bitdefender_licenses', 'expiresAt', 'DATE')
     await Ticket.sync({ alter: { drop: false } })
     await BitdefenderAlert.sync({ alter: { drop: false } })
     await TicketMessage.sync({ alter: { drop: false } })
