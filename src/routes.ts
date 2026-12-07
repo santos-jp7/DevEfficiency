@@ -171,6 +171,10 @@ const routes: FastifyPluginCallback = (instance, opts, next) => {
     instance.post('/bitdefender/notifications/:id/read', bd, bitdefenderController.readNotification as any)
     instance.post('/bitdefender/alerts/run', bd, bitdefenderController.runAlerts as any)
     instance.post('/bitdefender/gravityzone/test', bd, bitdefenderController.testGravityZone as any)
+    instance.get('/bitdefender/gravityzone/companies', bd, bitdefenderController.companies as any)
+    instance.post('/bitdefender/gravityzone/companies/discover', bd, bitdefenderController.discoverCompanies as any)
+    instance.put('/bitdefender/gravityzone/companies/:id', bd, bitdefenderController.updateCompany as any)
+    instance.post('/bitdefender/gravityzone/companies/:id/import', bd, bitdefenderController.importCompany as any)
     instance.post('/bitdefender/gravityzone/sync', bd, bitdefenderController.syncGravityZone as any)
 
     // CRM

@@ -178,3 +178,44 @@ test('sincronização GravityZone: só a licença ativa principal; disponíveis 
     assert.deepStrictEqual([dBs.quantity, dBs.license_key], [100, 'HM24YR85JUEE'])
     assert.deepStrictEqual([dFde.quantity, dFde.used], [7, 3])
 })
+
+test('empresas do GravityZone: busca, sugestão pelo nome, vínculo e importação', async () => {
+    const comp = load('utils/bitdefender/companies')
+    assert.strictEqual(comp.normalizeName('Metalúrgica Vertical Ltda.'), 'METALURGICA VERTICAL')
+    const clientsList = [{ id: 1, name: 'Metalúrgica Vertical' }, { id: 2, name: 'JNS', corporate_name: 'JNS COMERCIO DE PRODUTOS ALIMENTICIOS LTDA' }, { id: 3, name: 'Auto A' }, { id: 4, name: 'Auto B' }]
+    assert.strictEqual(comp.suggestClient('METALURGICA VERTICAL LTDA', clientsList), 1)
+    assert.strictEqual(comp.suggestClient('JNS Comércio de Produtos Alimentícios', clientsList), 2)
+    assert.strictEqual(comp.suggestClient('Auto', clientsList), null) // ambíguo
+
+    process.env.GRAVITYZONE_API_KEY = 'test'
+    const { GravityZoneClient } = load('providers/GravityZone')
+    GravityZoneClient.prototype.getCompaniesList = async (_p, page) =>
+        page === 1 ? { items: [{ id: 'gz-a', name: 'Padaria Nova Era LTDA' }, { id: 'gz-b', name: 'Empresa Sem Cliente' }], pagesCount: 1 } : { items: [] }
+    GravityZoneClient.prototype.getLicenseInfo = async (id) =>
+        id === 'gz-a' ? { licenseKey: 'ABCDEF123456', totalSlots: 15, usedSlots: 12, expiryDate: '2028-02-10T00:00:00' } : Promise.reject(new Error('sem licença'))
+
+    const padaria = await Client.create({ name: 'Padaria Nova Era' })
+    const found = (await call(ctrl.discoverCompanies, {})).body
+    assert.deepStrictEqual([found.found, found.created, found.linked, found.errors.length], [2, 2, 1, 1])
+
+    let list = (await call(ctrl.companies, {})).body
+    const a = list.find((c) => c.gravityzone_company_id === 'gz-a')
+    assert.deepStrictEqual([a.ClientId, a.match_source, a.total_slots, a.expiresAt], [padaria.id, 'auto', 15, '2028-02-10'])
+
+    const type = (await call(ctrl.storeType, { body: { name: 'BS Import' } })).body
+    const imp = await call(ctrl.importCompany, { params: { id: a.id }, body: { BitdefenderLicenseTypeId: type.id } })
+    assert.strictEqual(imp.code, 200)
+    assert.deepStrictEqual([imp.body.created, imp.body.license.quantity, imp.body.license.used, imp.body.license.gravityzone_company_id], [true, 15, 12, 'gz-a'])
+    // Importar de novo não duplica.
+    assert.strictEqual((await call(ctrl.importCompany, { params: { id: a.id }, body: { BitdefenderLicenseTypeId: type.id } })).body.created, false)
+
+    const b = list.find((c) => c.gravityzone_company_id === 'gz-b')
+    assert.strictEqual((await call(ctrl.importCompany, { params: { id: b.id }, body: { BitdefenderLicenseTypeId: type.id } })).code, 400)
+
+    // Vínculo manual não é trocado por nova busca.
+    const other = await Client.create({ name: 'Outro Dono' })
+    await call(ctrl.updateCompany, { params: { id: a.id }, body: { ClientId: other.id } })
+    await call(ctrl.discoverCompanies, {})
+    list = (await call(ctrl.companies, {})).body
+    assert.deepStrictEqual([list.find((c) => c.id === a.id).ClientId, list.find((c) => c.id === a.id).match_source], [other.id, 'manual'])
+})

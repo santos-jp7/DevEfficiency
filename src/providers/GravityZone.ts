@@ -76,12 +76,23 @@ export class GravityZoneClient {
 
     // Empresas filhas da parceira (para vincular empresas do GravityZone aos clientes daqui).
     getCompaniesList(parentId?: string, page = 1, perPage = 100) {
-        return this.call('network', 'getNetworkInventoryItems', {
+        return this.call<{ items?: any[]; pagesCount?: number; page?: number; total?: number }>('network', 'getNetworkInventoryItems', {
             ...(parentId ? { parentId } : {}),
-            filters: { type: { companies: true } },
+            filters: { type: { companies: true }, depth: { allItemsRecursively: true } },
             page,
             perPage,
         })
+    }
+
+    // Todas as empresas gerenciadas (todas as páginas). Itens: { id, name, type, ... }.
+    async listAllCompanies(maxPages = 50): Promise<{ id: string; name: string }[]> {
+        const out: { id: string; name: string }[] = []
+        for (let page = 1; page <= maxPages; page++) {
+            const res = await this.getCompaniesList(undefined, page, 100)
+            for (const item of res?.items || []) if (item?.id) out.push({ id: String(item.id), name: String(item.name || item.id) })
+            if (!res?.pagesCount || page >= res.pagesCount) break
+        }
+        return out
     }
 }
 

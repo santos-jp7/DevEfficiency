@@ -1,5 +1,6 @@
 import { runBitdefenderAlerts } from '../utils/bitdefender/alerts'
 import { syncGravityZone } from '../utils/bitdefender/gravityzone'
+import { discoverCompanies } from '../utils/bitdefender/companies'
 import { bitdefenderSettings } from '../utils/bitdefender/settings'
 import { getConfig, nowInBusinessTimezone, setConfig } from '../utils/payablesAlert'
 
@@ -24,6 +25,8 @@ export default new (class bitdefenderWorker {
             if (hour < Number(process.env.BITDEFENDER_ALERT_HOUR ?? 7)) return
 
             if (settings.gravityzone.sync_enabled && settings.gravityzone.has_api_key && (await getConfig('gravityzone_last_sync')) !== date) {
+                const found = await discoverCompanies().catch((err) => (console.error('[bitdefender] falha ao buscar empresas', err), null))
+                if (found) console.log(`[bitdefender] GravityZone: ${found.found} empresa(s), ${found.created} nova(s), ${found.linked} vínculo(s) sugerido(s)`)
                 const sync = await syncGravityZone()
                 console.log(`[bitdefender] GravityZone: ${sync.synced} licença(s) sincronizada(s), ${sync.errors.length} erro(s)`)
                 await setConfig('gravityzone_last_sync', date)

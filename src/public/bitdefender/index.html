@@ -158,6 +158,47 @@
                 </table>
             </div>
 
+            <!-- Empresas do GravityZone -->
+            <div v-if="tab === 'gravityzone'">
+                <div class="d-flex flex-wrap align-items-center mb-2" style="gap:8px">
+                    <button class="btn btn-sm btn-dark" @click="discover" :disabled="discovering"><i class="fa-solid fa-magnifying-glass"></i> {{discovering ? 'Buscando...' : 'Buscar empresas no GravityZone'}}</button>
+                    <label class="form-check-label small"><input type="checkbox" class="form-check-input" v-model="gzOnlyPending" /> só pendentes</label>
+                    <label class="form-check-label small"><input type="checkbox" class="form-check-input" v-model="gzShowIgnored" /> mostrar ignoradas</label>
+                    <span class="small text-muted">{{gzCompanies.length}} empresa(s) · {{gzCompanies.filter(c => c.imported_license_id).length}} importada(s)</span>
+                </div>
+                <!-- Cartões (funcionam no celular e no computador) -->
+                <div class="row g-2">
+                    <div class="col-12 col-lg-6" v-for="c in gzVisible" :key="c.id">
+                        <div class="card h-100" :class="{'bg-light': c.ignored}">
+                            <div class="card-body py-2">
+                                <div class="d-flex justify-content-between align-items-start" style="gap:8px">
+                                    <div><b>{{c.name}}</b><div class="small text-muted text-break">{{c.gravityzone_company_id}}</div></div>
+                                    <button class="btn btn-sm btn-outline-secondary" @click="ignoreCompany(c)" :title="c.ignored ? 'Voltar a considerar' : 'Ignorar (teste, conta interna...)'"><i class="fa-solid" :class="c.ignored ? 'fa-eye' : 'fa-eye-slash'"></i></button>
+                                </div>
+                                <div class="small my-2">
+                                    <template v-if="c.expiresAt"><i class="fa-solid fa-key text-muted"></i> {{c.license_key}} · <b>{{c.used_slots}}/{{c.total_slots}}</b> em uso · vence <b>{{fmt(c.expiresAt)}}</b></template>
+                                    <span v-else-if="c.license_error" class="text-danger">{{c.license_error}}</span>
+                                    <span v-else class="text-muted">sem licença no GravityZone</span>
+                                </div>
+                                <label class="form-label small mb-1">Cliente <span v-if="c.match_source === 'auto'" class="badge bg-warning text-dark" title="Sugerido pelo nome: confira; escolher o cliente confirma">sugerido — confira</span></label>
+                                <!-- :key força a seleção correta quando a lista de clientes chega depois -->
+                                <select class="form-select form-select-sm mb-2" :key="'cl' + c.id + '-' + clients.length" :value="c.ClientId || ''" @change="linkCompany(c, $event.target.value)">
+                                    <option value="">— não vinculada —</option>
+                                    <option v-for="cl in clients" :value="cl.id">{{cl.name}}</option>
+                                </select>
+                                <a v-if="c.imported_license_id" href="#" @click.prevent="openDetail({id: c.imported_license_id})" class="small"><i class="fa-solid fa-check text-success"></i> Importada: licença #{{c.imported_license_id}}</a>
+                                <div v-else-if="c.ClientId && c.expiresAt" class="input-group input-group-sm">
+                                    <select class="form-select" v-model="c._type"><option :value="undefined" disabled>Tipo da licença</option><option v-for="t in types.filter(t => !t.is_addon)" :value="t.id">{{t.name}}</option></select>
+                                    <button class="btn btn-primary" @click="importCompany(c)" :disabled="!c._type">Importar</button>
+                                </div>
+                                <span v-else-if="!c.ClientId" class="small text-muted">Vincule o cliente para importar.</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 text-muted" v-if="!gzVisible.length">Nenhuma empresa. Use "Buscar empresas no GravityZone".</div>
+                </div>
+            </div>
+
             <!-- Notificações -->
             <div v-if="tab === 'notifications'">
                 <div class="d-flex mb-2" style="gap:6px">

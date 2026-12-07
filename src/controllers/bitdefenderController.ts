@@ -13,6 +13,9 @@ import { available, daysUntil, expiryFor, suggestedStart, urgencyOf } from '../u
 import { resolveRenewalTickets, runBitdefenderAlerts } from '../utils/bitdefender/alerts'
 import { syncGravityZone, testGravityZone } from '../utils/bitdefender/gravityzone'
 import seedBitdefenderTypes from '../seeds/bitdefenderTypesSeed'
+import BitdefenderCompany from '../models/BitdefenderCompany'
+import { discoverCompanies, importCompanyLicense, listCompanies } from '../utils/bitdefender/companies'
+import { BitdefenderError } from '../utils/bitdefender/settings'
 
 type Req = FastifyRequest<{ Params: { id: string }; Querystring: Record<string, any>; Body: Record<string, any> }>
 
@@ -350,6 +353,40 @@ class bitdefenderController {
 
     static async testGravityZone(req: Req, res: FastifyReply) {
         return res.send(await testGravityZone())
+    }
+
+    // ── Empresas do GravityZone ───────────────────────────────
+    static async companies(req: Req, res: FastifyReply) {
+        return res.send(await listCompanies())
+    }
+
+    static async discoverCompanies(req: Req, res: FastifyReply) {
+        return res.send(await discoverCompanies())
+    }
+
+    // Vincula (ou desvincula, ClientId null) a empresa a um cliente; também marca/desmarca "ignorar".
+    static async updateCompany(req: Req, res: FastifyReply) {
+        const company = await BitdefenderCompany.findByPk(req.params.id)
+        if (!company) return res.status(404).send({ message: 'Empresa não encontrada.' })
+        const data: any = {}
+        if (req.body.ClientId !== undefined) {
+            const id = req.body.ClientId || null
+            if (id && !(await Client.findByPk(id))) return res.status(400).send({ message: 'Cliente não encontrado.' })
+            data.ClientId = id
+            data.match_source = id ? 'manual' : null
+        }
+        if (req.body.ignored !== undefined) data.ignored = !!req.body.ignored
+        await company.update(data)
+        return res.send(company)
+    }
+
+    static async importCompany(req: Req, res: FastifyReply) {
+        try {
+            return res.send(await importCompanyLicense(Number(req.params.id), Number(req.body?.BitdefenderLicenseTypeId)))
+        } catch (err) {
+            if (err instanceof BitdefenderError) return res.status(400).send({ message: err.message })
+            throw err
+        }
     }
 
     static async syncGravityZone(req: Req, res: FastifyReply) {

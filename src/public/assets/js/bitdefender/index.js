@@ -15,6 +15,7 @@ new Vue({
             { id: 'clients', label: 'Por cliente' },
             { id: 'licenses', label: 'Licenças' },
             { id: 'types', label: 'Tipos de licença' },
+            { id: 'gravityzone', label: 'GravityZone' },
             { id: 'notifications', label: 'Notificações' },
         ],
         summary: {},
@@ -32,6 +33,20 @@ new Vue({
         detail: { tickets: [], alerts: [] },
         newTicket: { subject: '' },
         saving: false,
+        gzCompanies: [],
+        gzOnlyPending: false,
+        gzShowIgnored: false,
+        discovering: false,
+    },
+    computed: {
+        gzVisible() {
+            return this.gzCompanies.filter((c) => (this.gzShowIgnored || !c.ignored) && (!this.gzOnlyPending || !c.imported_license_id))
+        },
+    },
+    watch: {
+        tab(t) {
+            if (t === 'gravityzone' && !this.gzCompanies.length) this.loadCompanies()
+        },
     },
     methods: {
         moment,
@@ -183,6 +198,46 @@ new Vue({
             }
         },
 
+        async loadCompanies() {
+            // _type declarado já na carga para o Vue 2 enxergar a escolha do tipo (reatividade).
+            this.gzCompanies = (await __api__.get('/api/bitdefender/gravityzone/companies')).data.map((c) => Object.assign({ _type: undefined }, c))
+        },
+        async discover() {
+            this.discovering = true
+            try {
+                const { data } = await __api__.post('/api/bitdefender/gravityzone/companies/discover')
+                if (data.skipped) alert(data.skipped)
+                else
+                    alert(data.found + ' empresa(s) encontrada(s), ' + data.created + ' nova(s), ' + data.linked + ' vínculo(s) sugerido(s) pelo nome.' +
+                        (data.errors.length ? '\n\nSem licença/erro:\n' + data.errors.slice(0, 10).join('\n') : ''))
+                await this.loadCompanies()
+            } catch (err) {
+                this.fail(err)
+            } finally {
+                this.discovering = false
+            }
+        },
+        async linkCompany(c, clientId) {
+            try {
+                await __api__.put('/api/bitdefender/gravityzone/companies/' + c.id, { ClientId: clientId ? Number(clientId) : null })
+                await this.loadCompanies()
+            } catch (err) {
+                this.fail(err)
+            }
+        },
+        async ignoreCompany(c) {
+            await __api__.put('/api/bitdefender/gravityzone/companies/' + c.id, { ignored: !c.ignored })
+            await this.loadCompanies()
+        },
+        async importCompany(c) {
+            try {
+                const { data } = await __api__.post('/api/bitdefender/gravityzone/companies/' + c.id + '/import', { BitdefenderLicenseTypeId: c._type })
+                alert(data.created ? 'Licença #' + data.license.id + ' criada.' : 'Licença #' + data.license.id + ' já existia: dados atualizados e vinculada.')
+                await Promise.all([this.loadCompanies(), this.reload()])
+            } catch (err) {
+                this.fail(err)
+            }
+        },
         async readOne(n) {
             await __api__.post('/api/bitdefender/notifications/' + n.id + '/read')
             await this.loadNotifications()

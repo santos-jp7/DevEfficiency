@@ -263,15 +263,25 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
             title: 'Alertas de vencimento Bitdefender',
             description:
                 'notifications: alertas não lidos (query.all=1 inclui lidos). read_all: marca todos como lidos. ' +
-                'run: verifica vencimentos agora (idempotente; gera alerta, e-mail e chamado do marco atual). sync_gravityzone: sincroniza com o GravityZone (id opcional = uma licença).',
+                'run: verifica vencimentos agora (idempotente; gera alerta, e-mail e chamado do marco atual). sync_gravityzone: sincroniza com o GravityZone (id opcional = uma licença). test_gravityzone: testa chave e endereço. ' +
+                'companies: empresas encontradas no GravityZone (licença, cliente vinculado, imported_license_id). discover_companies: busca/atualiza as empresas e sugere o cliente pelo nome. ' +
+                'link_company: id + data { ClientId | null, ignored? }. import_company: id + data { BitdefenderLicenseTypeId } (cria a licença Ativa a partir do GravityZone).',
             inputSchema: {
-                action: z.enum(['notifications', 'read_all', 'run', 'sync_gravityzone', 'test_gravityzone']),
+                action: z.enum(['notifications', 'read_all', 'run', 'sync_gravityzone', 'test_gravityzone', 'companies', 'discover_companies', 'link_company', 'import_company']),
+                data: dataShape,
                 id: z.number().int().optional(),
                 query: queryShape,
             },
             annotations: { destructiveHint: false, openWorldHint: true },
         },
-        async ({ action, id, query }: any) => {
+        async ({ action, id, query, data }: any) => {
+            if (action === 'companies') return toResult(await callApi(app, 'GET', '/bitdefender/gravityzone/companies'))
+            if (action === 'discover_companies') return toResult(await callApi(app, 'POST', '/bitdefender/gravityzone/companies/discover'))
+            if (action === 'link_company' || action === 'import_company') {
+                if (id === undefined) return errorResult(`A ação "${action}" exige id (da empresa na lista "companies").`)
+                if (action === 'link_company') return toResult(await callApi(app, 'PUT', `/bitdefender/gravityzone/companies/${id}`, { body: data || {} }))
+                return toResult(await callApi(app, 'POST', `/bitdefender/gravityzone/companies/${id}/import`, { body: data || {} }))
+            }
             if (action === 'notifications') return toResult(await callApi(app, 'GET', '/bitdefender/notifications', { query }))
             if (action === 'read_all') return toResult(await callApi(app, 'POST', '/bitdefender/notifications/read-all'))
             if (action === 'test_gravityzone') return toResult(await callApi(app, 'POST', '/bitdefender/gravityzone/test'))

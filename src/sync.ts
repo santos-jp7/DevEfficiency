@@ -50,6 +50,7 @@ import Nfse, { NFSE_STATUSES } from './models/Nfse'
 import BitdefenderLicenseType from './models/BitdefenderLicenseType'
 import BitdefenderLicense from './models/BitdefenderLicense'
 import BitdefenderAlert from './models/BitdefenderAlert'
+import BitdefenderCompany from './models/BitdefenderCompany'
 import { markDefaultAddons } from './seeds/bitdefenderTypesSeed'
 
 // O `sync({ alter })` do Sequelize não amplia ENUMs já existentes no MySQL. Quando um valor novo é
@@ -151,6 +152,7 @@ async function syncModels(): Promise<true> {
     await ensureNullable('bitdefender_licenses', 'expiresAt', 'DATE')
     await Ticket.sync({ alter: { drop: false } })
     await BitdefenderAlert.sync({ alter: { drop: false } })
+    await BitdefenderCompany.sync({ alter: { drop: false } })
     await TicketMessage.sync({ alter: { drop: false } })
 
     // CRM (depende de cliente, vendedor, fornecedor, OS e protocolo).
