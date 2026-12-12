@@ -68,6 +68,7 @@ export interface DanfseCert {
 
 // DANFSe oficial (modelo padrão do Emissor Nacional), baixado do ADN com mTLS. null se indisponível.
 export const officialDanfse = {
+    lastError: null as string | null,
     fetch(chave: string, ambiente: 'producao' | 'producao_restrita', cert: DanfseCert): Promise<Buffer | null> {
         return new Promise((resolve) => {
             const r = https.request(
@@ -84,13 +85,21 @@ export const officialDanfse = {
                     res.on('end', () => {
                         const buf = Buffer.concat(chunks)
                         const ok = res.statusCode === 200 && buf.subarray(0, 5).toString('latin1') === '%PDF-'
+                        officialDanfse.lastError = ok
+                            ? null
+                            : `ADN respondeu HTTP ${res.statusCode} (${res.headers['content-type'] || 's/ tipo'}): ${buf.subarray(0, 200).toString('utf8').replace(/\s+/g, ' ')}`
+                        if (!ok) console.warn('NFS-e: DANFSe oficial indisponível —', officialDanfse.lastError)
                         resolve(ok ? buf : null)
                     })
                     res.on('error', () => resolve(null))
                 },
             )
-            r.on('timeout', () => r.destroy())
-            r.on('error', () => resolve(null))
+            r.on('timeout', () => r.destroy(new Error('tempo esgotado')))
+            r.on('error', (err) => {
+                officialDanfse.lastError = `Falha ao conectar no ADN: ${err.message}`
+                console.warn('NFS-e: DANFSe oficial indisponível —', officialDanfse.lastError)
+                resolve(null)
+            })
             r.end()
         })
     },
@@ -102,6 +111,8 @@ export async function danfsePdf(xmlNfse: string, ambiente: 'producao' | 'produca
         const chave = parseNfseXml(xmlNfse).chaveAcesso
         const pdf = chave ? await officialDanfse.fetch(chave, ambiente, cert).catch(() => null) : null
         if (pdf) return pdf
+    } else {
+        officialDanfse.lastError = 'Certificado não carregado.'
     }
     return pdfRenderer.render(danfseHtml(xmlNfse, ambiente))
 }
