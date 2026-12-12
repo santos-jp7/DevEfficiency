@@ -2,6 +2,7 @@
 // (não depende da API de DANFSe do ADN, cuja disponibilidade oscilou em 2026).
 import ejs from 'ejs'
 import fs from 'fs'
+import https from 'https'
 import path from 'path'
 import puppeteer from 'puppeteer'
 import { parseNfseXml } from './parseNfse'
@@ -55,6 +56,52 @@ export function danfseHtml(xmlNfse: string, ambiente: 'producao' | 'producao_res
     })
 }
 
-export async function danfsePdf(xmlNfse: string, ambiente: 'producao' | 'producao_restrita'): Promise<Buffer> {
+export const ADN_DANFSE_URL: Record<'producao' | 'producao_restrita', string> = {
+    producao: 'https://adn.nfse.gov.br/danfse',
+    producao_restrita: 'https://adn.producaorestrita.nfse.gov.br/danfse',
+}
+
+export interface DanfseCert {
+    keyPem: string
+    certPem: string
+}
+
+// DANFSe oficial (modelo padrão do Emissor Nacional), baixado do ADN com mTLS. null se indisponível.
+export const officialDanfse = {
+    fetch(chave: string, ambiente: 'producao' | 'producao_restrita', cert: DanfseCert): Promise<Buffer | null> {
+        return new Promise((resolve) => {
+            const r = https.request(
+                `${ADN_DANFSE_URL[ambiente]}/${encodeURIComponent(chave)}`,
+                {
+                    method: 'GET',
+                    agent: new https.Agent({ key: cert.keyPem, cert: cert.certPem, keepAlive: false }),
+                    headers: { Accept: 'application/pdf' },
+                    timeout: 30_000,
+                },
+                (res) => {
+                    const chunks: Buffer[] = []
+                    res.on('data', (c) => chunks.push(c))
+                    res.on('end', () => {
+                        const buf = Buffer.concat(chunks)
+                        const ok = res.statusCode === 200 && buf.subarray(0, 5).toString('latin1') === '%PDF-'
+                        resolve(ok ? buf : null)
+                    })
+                    res.on('error', () => resolve(null))
+                },
+            )
+            r.on('timeout', () => r.destroy())
+            r.on('error', () => resolve(null))
+            r.end()
+        })
+    },
+}
+
+// Usa o DANFSe oficial do ADN; se o serviço falhar, gera localmente a partir do XML.
+export async function danfsePdf(xmlNfse: string, ambiente: 'producao' | 'producao_restrita', cert?: DanfseCert | null): Promise<Buffer> {
+    if (cert) {
+        const chave = parseNfseXml(xmlNfse).chaveAcesso
+        const pdf = chave ? await officialDanfse.fetch(chave, ambiente, cert).catch(() => null) : null
+        if (pdf) return pdf
+    }
     return pdfRenderer.render(danfseHtml(xmlNfse, ambiente))
 }
