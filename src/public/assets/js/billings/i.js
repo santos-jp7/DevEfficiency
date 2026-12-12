@@ -23,6 +23,7 @@ const app = new Vue({
         nfseCancel: null,
         nfseEmitting: false,
         nfseSyncing: false,
+        nfseRegenerating: null,
     },
     computed: {
         textoSelecionado() {
@@ -177,6 +178,20 @@ const app = new Vue({
                 alert([d?.message || 'Erro ao emitir a NFS-e.', ...(Array.isArray(d?.details) ? d.details : [])].join('\n'))
             } finally {
                 this.nfseEmitting = false
+            }
+        },
+        async regenerateNfsePdf(n) {
+            if (!confirm('Regerar o PDF desta NFS-e? O anexo atual da cobrança será substituído.')) return
+            this.nfseRegenerating = n.id
+            try {
+                const { data } = await __api__.post(`/api/nfse/${n.id}/pdf/regenerate`)
+                Object.assign(n, data)
+                alert('PDF regerado.')
+                window.location.reload()
+            } catch (err) {
+                alert(err.response?.data?.message || 'Erro ao regerar o PDF.')
+            } finally {
+                this.nfseRegenerating = null
             }
         },
         async syncNfse(n) {
