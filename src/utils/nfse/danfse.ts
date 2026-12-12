@@ -2,7 +2,7 @@
 // (não depende da API de DANFSe do ADN, cuja disponibilidade oscilou em 2026).
 import ejs from 'ejs'
 import fs from 'fs'
-import https from 'https'
+import QRCode from 'qrcode'
 import path from 'path'
 import puppeteer from 'puppeteer'
 import { parseNfseXml } from './parseNfse'
@@ -43,6 +43,21 @@ function formatDateTime(v?: string | null) {
     return `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}:${m[5]}` : ''}`
 }
 
+// URL do QR Code do DANFSe oficial: consulta pública da NFS-e no portal nacional.
+export function consultaPublicaUrl(chave: string) {
+    return `https://www.nfse.gov.br/ConsultaPublica?tpc=1&chave=${encodeURIComponent(chave)}`
+}
+
+// QR Code em SVG (síncrono, sem depender de rede no Chrome).
+function qrSvg(text: string): string {
+    const qr = QRCode.create(text, { errorCorrectionLevel: 'M' })
+    const n = qr.modules.size
+    const m = 2
+    let path = ''
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.modules.get(y, x)) path += `M${x + m} ${y + m}h1v1h-1z`
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg>`
+}
+
 export function danfseHtml(xmlNfse: string, ambiente: 'producao' | 'producao_restrita'): string {
     const nfse = parseNfseXml(xmlNfse)
     const template = fs.readFileSync(path.resolve('src', 'views', 'danfse.ejs'), 'utf-8')
@@ -52,13 +67,10 @@ export function danfseHtml(xmlNfse: string, ambiente: 'producao' | 'producao_res
         brl,
         formatDoc,
         formatDateTime,
+        consultaUrl: consultaPublicaUrl(nfse.chaveAcesso),
+        qrCode: qrSvg(consultaPublicaUrl(nfse.chaveAcesso)),
         chaveFormatada: nfse.chaveAcesso.replace(/(.{4})/g, '$1 ').trim(),
     })
-}
-
-export const ADN_DANFSE_URL: Record<'producao' | 'producao_restrita', string> = {
-    producao: 'https://adn.nfse.gov.br/danfse',
-    producao_restrita: 'https://adn.producaorestrita.nfse.gov.br/danfse',
 }
 
 export interface DanfseCert {
@@ -66,53 +78,7 @@ export interface DanfseCert {
     certPem: string
 }
 
-// DANFSe oficial (modelo padrão do Emissor Nacional), baixado do ADN com mTLS. null se indisponível.
-export const officialDanfse = {
-    lastError: null as string | null,
-    fetch(chave: string, ambiente: 'producao' | 'producao_restrita', cert: DanfseCert): Promise<Buffer | null> {
-        return new Promise((resolve) => {
-            const r = https.request(
-                `${ADN_DANFSE_URL[ambiente]}/${encodeURIComponent(chave)}`,
-                {
-                    method: 'GET',
-                    agent: new https.Agent({ key: cert.keyPem, cert: cert.certPem, keepAlive: false }),
-                    headers: { Accept: 'application/pdf' },
-                    timeout: 30_000,
-                },
-                (res) => {
-                    const chunks: Buffer[] = []
-                    res.on('data', (c) => chunks.push(c))
-                    res.on('end', () => {
-                        const buf = Buffer.concat(chunks)
-                        const ok = res.statusCode === 200 && buf.subarray(0, 5).toString('latin1') === '%PDF-'
-                        officialDanfse.lastError = ok
-                            ? null
-                            : `ADN respondeu HTTP ${res.statusCode} (${res.headers['content-type'] || 's/ tipo'}): ${buf.subarray(0, 200).toString('utf8').replace(/\s+/g, ' ')}`
-                        if (!ok) console.warn('NFS-e: DANFSe oficial indisponível —', officialDanfse.lastError)
-                        resolve(ok ? buf : null)
-                    })
-                    res.on('error', () => resolve(null))
-                },
-            )
-            r.on('timeout', () => r.destroy(new Error('tempo esgotado')))
-            r.on('error', (err) => {
-                officialDanfse.lastError = `Falha ao conectar no ADN: ${err.message}`
-                console.warn('NFS-e: DANFSe oficial indisponível —', officialDanfse.lastError)
-                resolve(null)
-            })
-            r.end()
-        })
-    },
-}
-
-// Usa o DANFSe oficial do ADN; se o serviço falhar, gera localmente a partir do XML.
-export async function danfsePdf(xmlNfse: string, ambiente: 'producao' | 'producao_restrita', cert?: DanfseCert | null): Promise<Buffer> {
-    if (cert) {
-        const chave = parseNfseXml(xmlNfse).chaveAcesso
-        const pdf = chave ? await officialDanfse.fetch(chave, ambiente, cert).catch(() => null) : null
-        if (pdf) return pdf
-    } else {
-        officialDanfse.lastError = 'Certificado não carregado.'
-    }
+// Gera o DANFSe a partir do XML (a API de DANFSe do ADN foi descontinuada). O certificado é aceito por compatibilidade.
+export async function danfsePdf(xmlNfse: string, ambiente: 'producao' | 'producao_restrita', _cert?: DanfseCert | null): Promise<Buffer> {
     return pdfRenderer.render(danfseHtml(xmlNfse, ambiente))
 }
