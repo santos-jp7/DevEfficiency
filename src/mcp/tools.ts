@@ -339,7 +339,7 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
                         street_name: d.logradouro || '',
                         number: d.numero || '',
                         complement: d.complemento || '',
-                        district: d.bairro || '',
+                        neighborhood: d.bairro || '',
                         city: d.municipio || '',
                         state: d.uf || '',
                         zip: String(d.cep || '').replace(/\D/g, ''),
@@ -738,6 +738,17 @@ export default function registerTools(server: McpServer, app: FastifyInstance): 
             annotations: { readOnlyHint: true, openWorldHint: false },
         },
         async ({ id }: any) => toResult(await callApi(app, 'GET', `/nfse/${id}/pdf`), `nfse_${id}.pdf`),
+    )
+
+    register(
+        'nfse_pdf_regenerate',
+        {
+            title: 'Regerar o PDF anexado da NFS-e',
+            description: 'Refaz o PDF (DANFSe) de uma NFS-e autorizada no modelo atual e substitui o anexo da cobrança.',
+            inputSchema: { id: z.number().int() },
+            annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        },
+        async ({ id }: any) => toResult(await callApi(app, 'POST', `/nfse/${id}/pdf/regenerate`)),
     )
 
     register(
