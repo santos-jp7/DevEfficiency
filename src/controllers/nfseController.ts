@@ -6,6 +6,7 @@ import {
     emitNfseForBilling,
     nfseDraft,
     nfsePdf,
+    regenerateNfsePdf,
     substituteNfse,
     substitutionDraft,
     syncNfse,
@@ -166,4 +167,14 @@ class nfseController {
     }
 }
 
-export default nfseController
+export default nfseControlle
+    static async regeneratePdf(req: Req, res: FastifyReply) {
+        try {
+            const nfse = await regenerateNfsePdf(parseInt(req.params.id, 10))
+            const { xml_dps, xml_nfse, xml_evento, ...data } = nfse.toJSON() as any
+            return res.send(data)
+        } catch (err) {
+            return fail(res, err)
+        }
+    }
+}

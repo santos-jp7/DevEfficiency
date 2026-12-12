@@ -344,7 +344,7 @@ function validateInput(input: EmitInput, settings: NfseSettings, billing?: any) 
 async function attachPdf(nfse: Nfse, billing: Billing | null): Promise<string | null> {
     if (!billing || !nfse.xml_nfse) return null
     try {
-        const pdf = await danfsePdf(nfse.xml_nfse, nfse.ambiente)
+        const pdf = await danfsePdf(nfse.xml_nfse, nfse.ambiente, await loadCertificate().catch(() => null))
         const filename = `NFS-e_${nfse.numero_nfse || nfse.id}.pdf`
         const url = await CloudFlareR2.uploadFile(`billings/${billing.id}/nota_fiscal/${Date.now()}_${filename}`, pdf, 'application/pdf')
         const file = await BillingFile.create({ BillingId: billing.id, type: 'nota_fiscal', filename, url })
@@ -731,5 +731,18 @@ export async function syncNfse(nfseId: number) {
 export async function nfsePdf(nfseId: number) {
     const nfse = await Nfse.findByPk(nfseId)
     if (!nfse || !nfse.xml_nfse) throw new NfseError('NFS-e não encontrada ou ainda não autorizada.', 404)
-    return { nfse, pdf: await danfsePdf(nfse.xml_nfse, nfse.ambiente) }
+    return { nfse, pdf: await danfsePdf(nfse.xml_nfse, nfse.ambiente, await loadCertificate().catch(() => null)) }
+}
+
+// Refaz o PDF anexado à cobrança (ex.: notas emitidas antes do DANFSe oficial do ADN).
+export async function regenerateNfsePdf(nfseId: number) {
+    const nfse = await Nfse.findByPk(nfseId)
+    if (!nfse || nfse.status !== 'autorizada' || !nfse.xml_nfse) throw new NfseError('Só NFS-e autorizada tem PDF.', 404)
+    const billing = nfse.BillingId ? await Billing.findByPk(nfse.BillingId) : null
+    if (!billing) throw new NfseError('A NFS-e não está ligada a uma cobrança.')
+    const old = nfse.BillingFileId
+    const erro = await attachPdf(nfse, billing)
+    if (erro) throw new NfseError(erro, 502)
+    if (old) await BillingFile.destroy({ where: { id: old } })
+    return nfse.reload()
 }

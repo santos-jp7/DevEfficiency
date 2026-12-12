@@ -151,6 +151,7 @@ before(async () => {
     uploads = []
     load('providers/CloudFlareR2').default.uploadFile = async (key, body, type) => (uploads.push({ key, size: body.length, type }), `https://files.test/${key}`)
     load('utils/nfse/danfse').pdfRenderer.render = async (html) => Buffer.from(`%PDF-fake ${html.length}`)
+    load('utils/nfse/danfse').officialDanfse.fetch = async () => null
     installSefin()
 })
 after(async () => {
