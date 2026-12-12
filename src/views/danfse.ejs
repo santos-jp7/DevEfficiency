@@ -3,131 +3,198 @@
 <head>
     <meta charset="UTF-8" />
     <title>DANFSe <%= nfse.numero %></title>
+    <%
+    // Leiaute DANFSe v2.0 (NT SE/CGNFS-e nº 008/2026, Anexo I). Campos vazios aparecem como "-".
+    const d = nfse.dps
+    const e = nfse.emitente || {}
+    const ee = e.endereco || {}
+    const t = d.tomador || {}
+    const te = t.endereco || {}
+    const g = nfse.ibscbs || {}
+    const v = (x) => (x === null || x === undefined || x === '' ? '-' : x)
+    const money = (x) => (x === null || x === undefined || x === '' ? '-' : brl(x))
+    const pct = (x) => (x === null || x === undefined || x === '' ? '-' : Number(x).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' %')
+    const join = (arr, sep) => arr.map(v).join(sep)
+    const addr = (a) => (a && a.logradouro ? [a.logradouro, a.numero, a.complemento, a.bairro].filter(Boolean).join(', ') : '-')
+    const cTribNac = d.cTribNac ? String(d.cTribNac).replace(/^(\d{2})(\d{2})(\d{2})$/, '$1.$2.$3') : null
+    const cNBS = d.cNBS ? String(d.cNBS).replace(/^(\d)(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3.$4') : null
+    const cep = (c) => (c ? String(c).replace(/^(\d{5})(\d{3})$/, '$1$2') : null)
+    const ufEmit = ee.uf || null
+    const situacao = { '100': 'NFS-e Gerada', '101': 'NFS-e de Substituição Gerada', '102': 'NFS-e de Decisão Judicial', '103': 'NFS-e Avulsa' }[nfse.cStat] || v(nfse.cStat)
+    const emitenteTipo = { '1': 'Prestador', '2': 'Tomador', '3': 'Intermediário' }[d.tpEmit] || '-'
+    const simples = { '1': 'Não Optante', '2': 'Optante - Microempreendedor Individual (MEI)', '3': 'Optante - Microempresa ou Empresa de Pequeno Porte (ME/EPP)' }[d.opSimpNac] || '-'
+    const regApur = {
+        '1': 'Regime de apuração dos tributos federais e municipal pelo Simples Nacional',
+        '2': 'Regime de apuração dos tributos federais pelo SN e o ISSQN pela NFS-e conforme respectiva legislação municipal do tributo',
+        '3': 'Regime de apuração dos tributos federais e municipal pela NFS-e conforme respectivas legislações federal e municipal de cada tributo',
+    }[d.regApTribSN] || '-'
+    const tribIss = { '1': 'Operação Tributável', '2': 'Imunidade', '3': 'Exportação de Serviço', '4': 'Não Incidência' }[d.tribISSQN] || '-'
+    const retIss = { '1': 'Não Retido', '2': 'Retido pelo Tomador', '3': 'Retido pelo Intermediário' }[d.tpRetISSQN] || '-'
+    const totalIbsCbs = g.vIBSTot || g.vCBS ? Number(g.vIBSTot || 0) + Number(g.vCBS || 0) : 0
+    const contribRet = [d.vRetCSLL].filter(Boolean)
+    %>
     <style>
+        @page { size: A4; margin: 0; }
         * { box-sizing: border-box; }
-        body { font-family: Arial, Helvetica, sans-serif; font-size: 10px; color: #111; margin: 24px; }
-        h1 { font-size: 15px; margin: 0; }
-        .box { border: 1px solid #333; padding: 6px 8px; margin-bottom: 6px; }
-        .title { font-weight: bold; font-size: 10px; text-transform: uppercase; background: #eee; margin: -6px -8px 6px; padding: 3px 8px; border-bottom: 1px solid #333; }
-        .row { display: flex; gap: 12px; }
-        .row > div { flex: 1; }
-        .label { color: #555; font-size: 8px; text-transform: uppercase; }
-        .value { font-size: 10px; margin-bottom: 4px; word-break: break-word; }
-        .header { display: flex; justify-content: space-between; align-items: center; }
-        .chave { font-family: 'Courier New', monospace; font-size: 11px; letter-spacing: 0.5px; }
-        .desc { white-space: pre-wrap; font-size: 10px; }
-        .total { font-size: 13px; font-weight: bold; }
-        .watermark { color: #b00; font-weight: bold; font-size: 12px; text-align: center; border: 2px solid #b00; padding: 4px; margin-bottom: 6px; }
-        .muted { color: #555; font-size: 8px; }
-        .qr-box { width: 150px; display: flex; gap: 6px; align-items: center; }
-        .qr { width: 72px; height: 72px; flex: none; }
-        .qr svg { width: 100%; height: 100%; }
+        html, body { margin: 0; }
+        body { font-family: Arial, Helvetica, sans-serif; color: #000; font-size: 7.6pt; }
+        .page { width: 210mm; height: 297mm; padding: 4mm 4mm; display: flex; flex-direction: column; }
+        .frame { border: 1px solid #000; flex: 1; display: flex; flex-direction: column; }
+        .head { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; background: #f2f2f2; padding: 2mm 2mm; border-bottom: 1px solid #000; }
+        .head img { height: 9.5mm; }
+        .head .t { text-align: center; font-weight: bold; font-size: 10pt; line-height: 1.25; }
+        .head .m { font-size: 9pt; }
+        .head .m small { display: block; font-size: 6.5pt; }
+        .sec { border-bottom: 1px solid #000; padding: 0.6mm 2mm 1mm; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; column-gap: 2mm; }
+        .c { padding-top: 0.8mm; min-height: 6.6mm; overflow: hidden; }
+        .c2 { grid-column: span 2; }
+        .c3 { grid-column: span 3; }
+        .c4 { grid-column: span 4; }
+        .l { font-weight: bold; font-size: 6.6pt; }
+        .val { font-size: 7.6pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wrap { white-space: pre-wrap; overflow: visible; }
+        .h { font-weight: bold; font-size: 7.4pt; white-space: nowrap; background: #f2f2f2; padding-top: 1mm; }
+        .hl { background: #f2f2f2; }
+        .chave-grid { display: grid; grid-template-columns: 3fr 1fr; column-gap: 2mm; }
+        .qr { text-align: center; font-size: 6.6pt; line-height: 1.25; padding-top: 1mm; }
+        .qr svg { width: 19mm; height: 19mm; display: block; margin: 0 auto 1mm; }
+        .center { text-align: center; border-bottom: 1px solid #000; font-size: 7.6pt; line-height: 1.25; }
+        .grow { flex: 1; }
+        .stub { border: 1px solid #000; margin-top: 1.5mm; display: grid; grid-template-columns: 1fr 1fr 2fr; }
+        .stub > div { padding: 1mm 2mm 4mm; border-right: 1px solid #000; }
+        .stub > div:last-child { border-right: 0; }
+        .watermark { position: fixed; top: 45%; left: 0; right: 0; text-align: center; transform: rotate(-30deg); font-size: 34pt; font-weight: bold; color: rgba(200, 0, 0, 0.18); pointer-events: none; }
     </style>
 </head>
 <body>
-    <% if (homologacao) { %>
-    <div class="watermark">AMBIENTE DE TESTES (PRODUÇÃO RESTRITA) — SEM VALOR FISCAL</div>
-    <% } %>
-
-    <div class="box header">
-        <div>
-            <h1>DANFSe — Documento Auxiliar da NFS-e</h1>
-            <div class="muted">Nota Fiscal de Serviço eletrônica · Padrão Nacional</div>
-        </div>
-        <div style="text-align:right">
-            <div class="label">Número da NFS-e</div>
-            <div class="total"><%= nfse.numero %></div>
-            <div class="label">Emissão / Processamento</div>
-            <div class="value"><%= formatDateTime(nfse.dhProc) %></div>
-        </div>
-    </div>
-
-    <div class="box" style="display:flex; gap:10px; align-items:flex-start">
-        <div style="flex:1">
-        <div class="label">Chave de acesso</div>
-        <div class="chave"><%= chaveFormatada %></div>
-        <div class="row" style="margin-top:4px">
-            <div><div class="label">Competência</div><div class="value"><%= formatDateTime(nfse.dps.competencia) %></div></div>
-            <div><div class="label">Série / Nº DPS</div><div class="value"><%= nfse.dps.serie %> / <%= nfse.dps.numero %></div></div>
-            <div><div class="label">Município emissor</div><div class="value"><%= nfse.localEmissao || '—' %></div></div>
-        </div>
-        </div>
-        <div class="qr-box">
-            <div class="qr"><%- qrCode %></div>
-            <div class="muted">A autenticidade desta NFS-e pode ser verificada pela leitura deste código QR ou pela consulta da chave de acesso no portal nacional da NFS-e.</div>
-        </div>
-    </div>
-
-    <% const e = nfse.emitente || {}; const ee = e.endereco || {}; %>
-    <div class="box">
-        <div class="title">Prestador do serviço</div>
-        <div class="row">
-            <div style="flex:2"><div class="label">Nome / Razão social</div><div class="value"><%= e.nome %><%= e.fantasia ? ' (' + e.fantasia + ')' : '' %></div></div>
-            <div><div class="label">CNPJ / CPF</div><div class="value"><%= formatDoc(e.documento) %></div></div>
-            <div><div class="label">Inscrição municipal</div><div class="value"><%= e.im || '—' %></div></div>
-        </div>
-        <div class="row">
-            <div style="flex:2"><div class="label">Endereço</div><div class="value"><%= [ee.logradouro, ee.numero, ee.complemento, ee.bairro].filter(Boolean).join(', ') %><%= ee.uf ? ' — ' + ee.uf : '' %><%= ee.cep ? ' — CEP ' + ee.cep : '' %></div></div>
-            <div><div class="label">E-mail / Telefone</div><div class="value"><%= [e.email, e.fone].filter(Boolean).join(' · ') || '—' %></div></div>
-            <div><div class="label">Simples Nacional</div><div class="value"><%= nfse.dps.opSimpNac === '3' ? 'Optante ME/EPP' : nfse.dps.opSimpNac === '2' ? 'MEI' : 'Não optante' %></div></div>
-        </div>
-    </div>
-
-    <% const t = nfse.dps.tomador || {}; const te = t.endereco || {}; %>
-    <div class="box">
-        <div class="title">Tomador do serviço</div>
-        <div class="row">
-            <div style="flex:2"><div class="label">Nome / Razão social</div><div class="value"><%= t.nome %></div></div>
-            <div><div class="label">CNPJ / CPF</div><div class="value"><%= formatDoc(t.documento) %></div></div>
-            <div><div class="label">Inscrição municipal</div><div class="value"><%= t.im || '—' %></div></div>
-        </div>
-        <div class="row">
-            <div style="flex:2"><div class="label">Endereço</div><div class="value"><%= te.logradouro ? [te.logradouro, te.numero, te.complemento, te.bairro].filter(Boolean).join(', ') + (te.cep ? ' — CEP ' + te.cep : '') : '—' %></div></div>
-            <div><div class="label">E-mail</div><div class="value"><%= t.email || '—' %></div></div>
-        </div>
-    </div>
-
-    <div class="box">
-        <div class="title">Serviço prestado</div>
-        <div class="row">
-            <div style="flex:2"><div class="label">Código de tributação nacional</div><div class="value"><%= nfse.dps.cTribNac %> — <%= nfse.tributacaoNacional || '' %></div></div>
-            <div><div class="label">Local da prestação</div><div class="value"><%= nfse.localPrestacao || '—' %></div></div>
-            <div><div class="label">Local de incidência do ISSQN</div><div class="value"><%= nfse.localIncidencia || '—' %></div></div>
-        </div>
-        <% if (nfse.dps.cTribMun || nfse.dps.cNBS) { %>
-        <div class="row">
-            <div><div class="label">Tributação municipal</div><div class="value"><%= nfse.dps.cTribMun ? nfse.dps.cTribMun + ' — ' + (nfse.tributacaoMunicipal || '') : '—' %></div></div>
-            <div><div class="label">NBS</div><div class="value"><%= nfse.dps.cNBS ? nfse.dps.cNBS + ' — ' + (nfse.nbsDescricao || '') : '—' %></div></div>
-        </div>
-        <% } %>
-        <div class="label">Descrição</div>
-        <div class="desc"><%= nfse.dps.descricao %></div>
-    </div>
-
-    <div class="box">
-        <div class="title">Valores</div>
-        <div class="row">
-            <div><div class="label">Valor do serviço</div><div class="value"><%= brl(nfse.dps.vServ) %></div></div>
-            <div><div class="label">Base de cálculo ISSQN</div><div class="value"><%= brl(nfse.valores.vBC) %></div></div>
-            <div><div class="label">Alíquota</div><div class="value"><%= nfse.valores.pAliqAplic ? nfse.valores.pAliqAplic + '%' : '—' %></div></div>
-            <div><div class="label">ISSQN</div><div class="value"><%= brl(nfse.valores.vISSQN) %></div></div>
-            <div><div class="label">ISSQN retido</div><div class="value"><%= nfse.dps.tpRetISSQN === '1' ? 'Não' : 'Sim' %></div></div>
-            <div><div class="label">Total retido</div><div class="value"><%= brl(nfse.valores.vTotalRet) %></div></div>
-        </div>
-        <div class="row" style="align-items:flex-end">
-            <div style="flex:3" class="muted">
-                <% if (nfse.dps.pTotTribSN) { %>Valor aproximado dos tributos: <%= nfse.dps.pTotTribSN %>% (Simples Nacional).<% } %>
-                <% if (nfse.dps.opSimpNac === '3') { %> Documento emitido por ME ou EPP optante pelo Simples Nacional.<% } %>
+<div class="page">
+    <% if (homologacao) { %><div class="watermark">SEM VALOR FISCAL<br />AMBIENTE DE TESTES</div><% } %>
+    <div class="frame">
+        <div class="head">
+            <div><% if (logo) { %><img src="<%= logo %>" alt="NFS-e" /><% } %></div>
+            <div class="t">DANFSe v2.0<br />Documento Auxiliar da NFS-e</div>
+            <div class="m">Município: <%= join([nfse.localEmissao, ufEmit].filter(Boolean).length ? [nfse.localEmissao, ufEmit] : [null], ' - ') %>
+                <small>Ambiente Gerador: <%= v(nfse.ambGer) %></small>
+                <small>Tipo de Ambiente: <%= v(d.tpAmb) %></small>
             </div>
-            <div style="text-align:right"><div class="label">Valor líquido</div><div class="total"><%= brl(nfse.valores.vLiq) %></div></div>
         </div>
-    </div>
 
-    <% if (nfse.dps.infoComplementar) { %>
-    <div class="box">
-        <div class="title">Informações complementares</div>
-        <div class="desc"><%= nfse.dps.infoComplementar %></div>
+        <div class="sec chave-grid">
+            <div class="grid" style="grid-template-columns: 1fr 1fr 1fr">
+                <div class="c c3"><div class="l">CHAVE DE ACESSO DA NFS-e</div><div class="val"><%= nfse.chaveAcesso %></div></div>
+                <div class="c"><div class="l">NÚMERO DA NFS-e</div><div class="val"><%= v(nfse.numero) %></div></div>
+                <div class="c"><div class="l">COMPETÊNCIA DA NFS-e</div><div class="val"><%= formatDateTime(d.competencia) %></div></div>
+                <div class="c"><div class="l">DATA E HORA DA EMISSÃO DA NFS-e</div><div class="val"><%= formatDateTime(nfse.dhProc, true) %></div></div>
+                <div class="c"><div class="l">NÚMERO DA DPS</div><div class="val"><%= v(d.numero) %></div></div>
+                <div class="c"><div class="l">SÉRIE DA DPS</div><div class="val"><%= v(d.serie) %></div></div>
+                <div class="c"><div class="l">DATA E HORA DA EMISSÃO DA DPS</div><div class="val"><%= formatDateTime(d.dhEmi, true) %></div></div>
+                <div class="c hl"><div class="l">EMITENTE DA NFS-e</div><div class="val"><%= emitenteTipo %></div></div>
+                <div class="c"><div class="l">SITUAÇÃO DA NFS-e</div><div class="val"><%= situacao %></div></div>
+                <div class="c"><div class="l">FINALIDADE</div><div class="val"><%= g.finNFSe === '0' ? 'NFS-e regular' : '-' %></div></div>
+            </div>
+            <div class="qr"><%- qrCode %>A autenticidade desta NFS-e pode ser verificada pela leitura deste código QR ou pela consulta da chave de acesso no portal nacional da NFS-e</div>
+        </div>
+
+        <div class="sec grid">
+            <div class="c h">PRESTADOR / FORNECEDOR</div>
+            <div class="c"><div class="l">CNPJ / CPF / NIF</div><div class="val"><%= v(formatDoc(e.documento)) %></div></div>
+            <div class="c"><div class="l">Indicador Municipal (Inscrição)</div><div class="val"><%= v(e.im) %></div></div>
+            <div class="c"><div class="l">Telefone</div><div class="val"><%= v(e.fone) %></div></div>
+            <div class="c c2"><div class="l">Nome / Nome Empresarial</div><div class="val"><%= v(e.nome) %></div></div>
+            <div class="c"><div class="l">Município / Sigla UF</div><div class="val"><%= join([nfse.localEmissao, ufEmit], ' / ') %></div></div>
+            <div class="c"><div class="l">Código IBGE / CEP</div><div class="val"><%= join([ee.cMun, cep(ee.cep)], ' / ') %></div></div>
+            <div class="c c2"><div class="l">Endereço</div><div class="val"><%= addr(ee) %></div></div>
+            <div class="c c2"><div class="l">E-mail</div><div class="val"><%= v(e.email) %></div></div>
+            <div class="c"><div class="l">Simples Nacional na Data de Competência</div><div class="val"><%= simples %></div></div>
+            <div class="c c3"><div class="l">Regime de Apuração Tributária pelo SN</div><div class="val"><%= regApur %></div></div>
+        </div>
+
+        <div class="sec grid">
+            <div class="c h">TOMADOR / ADQUIRENTE</div>
+            <div class="c"><div class="l">CNPJ / CPF / NIF</div><div class="val"><%= v(formatDoc(t.documento)) %></div></div>
+            <div class="c"><div class="l">Indicador Municipal (Inscrição)</div><div class="val"><%= v(t.im) %></div></div>
+            <div class="c"><div class="l">Telefone</div><div class="val"><%= v(t.fone) %></div></div>
+            <div class="c c2"><div class="l">Nome / Nome Empresarial</div><div class="val"><%= v(t.nome) %></div></div>
+            <div class="c"><div class="l">Município / Sigla UF</div><div class="val"><%= te.uf ? join([te.cMun, te.uf], ' / ') : '-' %></div></div>
+            <div class="c"><div class="l">Código IBGE / CEP</div><div class="val"><%= te.cMun || te.cep ? join([te.cMun, cep(te.cep)], ' / ') : '-' %></div></div>
+            <div class="c c2"><div class="l">Endereço</div><div class="val"><%= addr(te) %></div></div>
+            <div class="c c2"><div class="l">E-mail</div><div class="val"><%= v(t.email) %></div></div>
+        </div>
+
+        <div class="center"><%= d.destinatario ? 'DESTINATÁRIO: ' + (d.destinatario.nome || '') + ' — ' + formatDoc(d.destinatario.documento) : 'O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO' %><br />
+            <%= d.intermediario ? 'INTERMEDIÁRIO: ' + (d.intermediario.nome || '') + ' — ' + formatDoc(d.intermediario.documento) : 'INTERMEDIÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e' %></div>
+
+        <div class="sec grid">
+            <div class="c h">SERVIÇO PRESTADO</div>
+            <div class="c"><div class="l">Código de Tributação Nacional/Municipal</div><div class="val"><%= join([cTribNac, d.cTribMun], ' / ') %></div></div>
+            <div class="c"><div class="l">Código da NBS</div><div class="val"><%= v(cNBS) %></div></div>
+            <div class="c"><div class="l">Local da Prestação / Sigla UF / País</div><div class="val"><%= join([nfse.localPrestacao, ufEmit, null], ' / ') %></div></div>
+            <% if (nfse.tributacaoMunicipal) { %><div class="c c4"><div class="val wrap"><%= nfse.tributacaoMunicipal %></div></div><% } %>
+            <div class="c c4"><div class="l">Descrição do Serviço</div><div class="val wrap"><%= v(d.descricao) %></div></div>
+        </div>
+
+        <div class="sec grid">
+            <div class="c h">TRIBUTAÇÃO MUNICIPAL (ISSQN)</div>
+            <div class="c"><div class="l">Tipo de Tributação do ISSQN</div><div class="val"><%= tribIss %></div></div>
+            <div class="c c2"><div class="l">Município / Sigla UF / País de Incidência do ISSQN</div><div class="val"><%= join([nfse.localIncidencia, nfse.localIncidencia ? ufEmit : null, null], ' / ') %></div></div>
+            <div class="c"><div class="l">BC ISSQN</div><div class="val"><%= money(nfse.valores.vBC) %></div></div>
+            <div class="c"><div class="l">Alíquota Aplicada</div><div class="val"><%= pct(nfse.valores.pAliqAplic) %></div></div>
+            <div class="c"><div class="l">Retenção do ISSQN</div><div class="val"><%= retIss %></div></div>
+            <div class="c"><div class="l">ISSQN Apurado</div><div class="val"><%= money(nfse.valores.vISSQN) %></div></div>
+        </div>
+
+        <div class="sec grid">
+            <div class="c h">TRIBUTAÇÃO FEDERAL (EXCETO CBS)</div>
+            <div class="c"><div class="l">IRRF</div><div class="val"><%= money(d.vRetIRRF) %></div></div>
+            <div class="c"><div class="l">Contribuição Previdenciária - Retida</div><div class="val"><%= money(d.vRetCP) %></div></div>
+            <div class="c"><div class="l">Contribuições Sociais - Retidas</div><div class="val"><%= money(d.vRetCSLL) %></div></div>
+            <div class="c"><div class="l">PIS - Débito Apuração Própria</div><div class="val"><%= money(d.vPis) %></div></div>
+            <div class="c"><div class="l">COFINS - Débito Apuração Própria</div><div class="val"><%= money(d.vCofins) %></div></div>
+            <div class="c c2"><div class="l">Descrição Contrib. Sociais - Retidas</div><div class="val"><%= contribRet.length ? 'CSLL' : '-' %></div></div>
+        </div>
+
+        <div class="sec grid">
+            <div class="c h">TRIBUTAÇÃO IBS / CBS</div>
+            <div class="c"><div class="l">CST / cClassTrib</div><div class="val"><%= join([g.cst, g.cClassTrib], ' / ') %></div></div>
+            <div class="c c2"><div class="l">Indicador de Operação / Código IBGE Incidência / Município Incidência / Sigla UF</div><div class="val"><%= join([g.cIndOp, g.cLocalidadeIncid, g.xLocalidadeIncid, null], ' / ') %></div></div>
+            <div class="c"><div class="l">Exclusões e Reduções da Base de Cálculo</div><div class="val"><%= money(g.vCalcReeRepRes || 0) %></div></div>
+            <div class="c"><div class="l">Base de Cálculo Após Exclusões e Reduções</div><div class="val"><%= money(g.vBC) %></div></div>
+            <div class="c"><div class="l">Red. Alíquota IBS / Red. Alíquota CBS</div><div class="val"><%= join([g.pRedAliqUF, g.pRedAliqMun, g.pRedAliqCBS], ' / ') %></div></div>
+            <div class="c"><div class="l">Alíquota - IBS UF / IBS Mun</div><div class="val"><%= join([g.pIBSUF, g.pIBSMun], ' / ') %></div></div>
+            <div class="c"><div class="l">Alíq. Efetiva Municipal - IBS</div><div class="val"><%= v(g.pAliqEfetMun) %></div></div>
+            <div class="c"><div class="l">Valor Apurado Municipal - IBS</div><div class="val"><%= money(g.vIBSMun) %></div></div>
+            <div class="c"><div class="l">Alíq. Efetiva Estadual - IBS</div><div class="val"><%= v(g.pAliqEfetUF) %></div></div>
+            <div class="c"><div class="l">Valor Apurado Estadual - IBS</div><div class="val"><%= money(g.vIBSUF) %></div></div>
+            <div class="c"><div class="l">Valor Total Apurado - IBS</div><div class="val"><%= money(g.vIBSTot) %></div></div>
+            <div class="c"><div class="l">Alíquota - CBS</div><div class="val"><%= v(g.pCBS) %></div></div>
+            <div class="c"><div class="l">Alíquota Efetiva - CBS</div><div class="val"><%= v(g.pAliqEfetCBS) %></div></div>
+            <div class="c"><div class="l">Valor Total Apurado - CBS</div><div class="val"><%= money(g.vCBS) %></div></div>
+        </div>
+
+        <div class="sec grid">
+            <div class="c h">VALOR TOTAL DA NFS-e</div>
+            <div class="c"><div class="l">VALOR DA OPERAÇÃO / SERVIÇO</div><div class="val"><%= money(d.vServ) %></div></div>
+            <div class="c"><div class="l">Desconto Incondicionado</div><div class="val"><%= money(d.vDescIncond) %></div></div>
+            <div class="c"><div class="l">Desconto Condicionado</div><div class="val"><%= money(d.vDescCond) %></div></div>
+            <div class="c"><div class="l">Total das Retenções (ISSQN / Federais)</div><div class="val"><%= money(nfse.valores.vTotalRet) %></div></div>
+            <div class="c"><div class="l">VALOR LÍQUIDO DA NFS-e</div><div class="val"><%= money(nfse.valores.vLiq) %></div></div>
+            <div class="c"><div class="l">Total do IBS/CBS</div><div class="val"><%= money(totalIbsCbs) %></div></div>
+            <div class="c hl"><div class="l">VALOR LÍQUIDO DA NFS-e + IBS/CBS</div><div class="val"><%= money(g.vTotNF || 0) %></div></div>
+        </div>
+
+        <div class="sec" style="border-bottom:0">
+            <div class="l" style="font-size:8pt">INFORMAÇÕES COMPLEMENTARES</div>
+            <% if (d.infoComplementar) { %><div class="val wrap" style="margin-top:2mm"><%= d.infoComplementar %></div><% } %>
+            <% if (d.pTotTribSN) { %><div class="val" style="margin-top:3mm">Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Alíquota no Simples Nacional: <%= pct(d.pTotTribSN) %></div><% } %>
+        </div>
+        <div class="grow"></div>
     </div>
-    <% } %>
+    <div class="stub">
+        <div><div class="l">DATA CIENTIFICAÇÃO:</div></div>
+        <div><div class="l">IDENTIFICAÇÃO E ASSINATURA</div></div>
+        <div><div class="l">N° NFS-e / CHAVE NFS-e</div><div class="val"><%= v(nfse.numero) %> / <%= nfse.chaveAcesso %></div></div>
+    </div>
+</div>
 </body>
 </html>

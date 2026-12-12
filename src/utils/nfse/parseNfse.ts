@@ -42,11 +42,19 @@ export function parseNfseXml(xml: string) {
     const valoresDps = child(dps, 'valores')
     const serv = child(dps, 'serv')
     const tribMun = child(valoresDps, 'tribMun')
+    const tribFed = child(valoresDps, 'tribFed')
+    const piscofins = child(tribFed, 'piscofins')
+    const regTrib = child(dps, 'regTrib')
+    const ibscbs = child(inf, 'IBSCBS') // da NFS-e (calculado pela Sefin); se ausente, o da DPS
+    const ibsVal = child(ibscbs, 'valores')
+    const gIBSCBS = child(ibscbs, 'gIBSCBS')
 
     return {
         chaveAcesso: id.replace(/^NFS/, ''),
         numero: text(inf, 'nNFSe'),
         cStat: text(inf, 'cStat'),
+        ambGer: text(inf, 'ambGer'),
+        tpEmis: text(inf, 'tpEmis'),
         dhProc: text(inf, 'dhProc'),
         localEmissao: text(inf, 'xLocEmi'),
         localPrestacao: text(inf, 'xLocPrestacao'),
@@ -55,6 +63,32 @@ export function parseNfseXml(xml: string) {
         tributacaoMunicipal: text(inf, 'xTribMun'),
         nbsDescricao: text(inf, 'xNBS'),
         emitente: pessoa(child(inf, 'emit')),
+        ibscbs: ibscbs
+            ? {
+                  finNFSe: text(ibscbs, 'finNFSe'),
+                  cIndOp: text(ibscbs, 'cIndOp'),
+                  cLocalidadeIncid: text(ibscbs, 'cLocalidadeIncid'),
+                  xLocalidadeIncid: text(ibscbs, 'xLocalidadeIncid'),
+                  cst: text(gIBSCBS || ibscbs, 'CST'),
+                  cClassTrib: text(gIBSCBS || ibscbs, 'cClassTrib'),
+                  vBC: text(ibsVal, 'vBC'),
+                  vCalcReeRepRes: text(ibsVal, 'vCalcReeRepRes'),
+                  pIBSUF: text(ibscbs, 'pIBSUF'),
+                  pIBSMun: text(ibscbs, 'pIBSMun'),
+                  pCBS: text(ibscbs, 'pCBS'),
+                  pRedAliqUF: text(ibscbs, 'pRedAliqUF'),
+                  pRedAliqMun: text(ibscbs, 'pRedAliqMun'),
+                  pRedAliqCBS: text(ibscbs, 'pRedAliqCBS'),
+                  pAliqEfetUF: text(ibscbs, 'pAliqEfetUF'),
+                  pAliqEfetMun: text(ibscbs, 'pAliqEfetMun'),
+                  pAliqEfetCBS: text(ibscbs, 'pAliqEfetCBS'),
+                  vIBSUF: text(ibscbs, 'vIBSUF'),
+                  vIBSMun: text(ibscbs, 'vIBSMun'),
+                  vIBSTot: text(ibscbs, 'vIBSTot'),
+                  vCBS: text(ibscbs, 'vCBS'),
+                  vTotNF: text(ibscbs, 'vTotNF'),
+              }
+            : null,
         valores: {
             vBC: text(valoresNfse, 'vBC'),
             pAliqAplic: text(valoresNfse, 'pAliqAplic'),
@@ -65,6 +99,21 @@ export function parseNfseXml(xml: string) {
         dps: {
             id: dps ? String(dps.getAttribute('Id') || '') : '',
             dhEmi: text(dps, 'dhEmi'),
+            tpAmb: text(dps, 'tpAmb'),
+            tpEmit: text(dps, 'tpEmit'),
+            regApTribSN: text(regTrib, 'regApTribSN'),
+            regEspTrib: text(regTrib, 'regEspTrib'),
+            tribISSQN: text(tribMun, 'tribISSQN'),
+            vDescIncond: text(child(valoresDps, 'vDescCondIncond'), 'vDescIncond'),
+            vDescCond: text(child(valoresDps, 'vDescCondIncond'), 'vDescCond'),
+            vRetIRRF: text(tribFed, 'vRetIRRF'),
+            vRetCP: text(tribFed, 'vRetCP'),
+            vRetCSLL: text(tribFed, 'vRetCSLL'),
+            vPis: text(piscofins, 'vPis'),
+            vCofins: text(piscofins, 'vCofins'),
+            tpRetPisCofins: text(piscofins, 'tpRetPisCofins'),
+            destinatario: pessoa(child(dps, 'dest')),
+            intermediario: pessoa(child(dps, 'interm')),
             competencia: text(dps, 'dCompet'),
             serie: text(dps, 'serie'),
             numero: text(dps, 'nDPS'),

@@ -19,7 +19,7 @@ export const pdfRenderer = {
             const page = await browser.newPage()
             await page.setContent(html, { waitUntil: 'networkidle0' })
             await page.emulateMediaType('screen')
-            return Buffer.from(await page.pdf({ format: 'A4', printBackground: true }))
+            return Buffer.from(await page.pdf({ format: 'A4', printBackground: true, preferCSSPageSize: true }))
         } finally {
             await browser.close()
         }
@@ -36,11 +36,25 @@ function formatDoc(doc?: string | null) {
     return doc || ''
 }
 
-function formatDateTime(v?: string | null) {
-    if (!v) return '—'
-    const m = v.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/)
+// Data/hora como está no XML (horário local do emissor). withSeconds: "dd/mm/aaaa hh:mm:ss".
+function formatDateTime(v?: string | null, withSeconds = false) {
+    if (!v) return '-'
+    const m = v.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/)
     if (!m) return v
-    return `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}:${m[5]}` : ''}`
+    const time = m[4] ? ` ${m[4]}:${m[5]}${withSeconds ? `:${m[6] || '00'}` : ''}` : ''
+    return `${m[3]}/${m[2]}/${m[1]}${time}`
+}
+
+let logoCache: string | null | undefined
+function nfseLogo(): string | null {
+    if (logoCache === undefined) {
+        try {
+            logoCache = `data:image/png;base64,${fs.readFileSync(path.resolve('src', 'views', 'nfse-logo.png')).toString('base64')}`
+        } catch {
+            logoCache = null
+        }
+    }
+    return logoCache
 }
 
 // URL do QR Code do DANFSe oficial: consulta pública da NFS-e no portal nacional.
@@ -67,6 +81,7 @@ export function danfseHtml(xmlNfse: string, ambiente: 'producao' | 'producao_res
         brl,
         formatDoc,
         formatDateTime,
+        logo: nfseLogo(),
         consultaUrl: consultaPublicaUrl(nfse.chaveAcesso),
         qrCode: qrSvg(consultaPublicaUrl(nfse.chaveAcesso)),
         chaveFormatada: nfse.chaveAcesso.replace(/(.{4})/g, '$1 ').trim(),
