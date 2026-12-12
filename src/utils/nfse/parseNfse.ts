@@ -101,6 +101,7 @@ export function parseNfseXml(xml: string) {
             dhEmi: text(dps, 'dhEmi'),
             tpAmb: text(dps, 'tpAmb'),
             tpEmit: text(dps, 'tpEmit'),
+            prestadorIm: text(child(dps, 'prest'), 'IM'),
             regApTribSN: text(regTrib, 'regApTribSN'),
             regEspTrib: text(regTrib, 'regEspTrib'),
             tribISSQN: text(tribMun, 'tribISSQN'),

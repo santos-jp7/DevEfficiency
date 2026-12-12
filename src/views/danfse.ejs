@@ -54,7 +54,7 @@
         .l { font-weight: bold; font-size: 6.6pt; }
         .val { font-size: 7.6pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .wrap { white-space: pre-wrap; overflow: visible; }
-        .h { font-weight: bold; font-size: 7.4pt; white-space: nowrap; background: #f2f2f2; padding-top: 1mm; }
+        .h { font-weight: bold; font-size: 7pt; letter-spacing: -0.1px; white-space: nowrap; background: #f2f2f2; padding-top: 1mm; }
         .hl { background: #f2f2f2; }
         .chave-grid { display: grid; grid-template-columns: 3fr 1fr; column-gap: 2mm; }
         .qr { text-align: center; font-size: 6.6pt; line-height: 1.25; padding-top: 1mm; }
@@ -99,7 +99,7 @@
         <div class="sec grid">
             <div class="c h">PRESTADOR / FORNECEDOR</div>
             <div class="c"><div class="l">CNPJ / CPF / NIF</div><div class="val"><%= v(formatDoc(e.documento)) %></div></div>
-            <div class="c"><div class="l">Indicador Municipal (Inscrição)</div><div class="val"><%= v(e.im) %></div></div>
+            <div class="c"><div class="l">Indicador Municipal (Inscrição)</div><div class="val"><%= v(e.im || d.prestadorIm) %></div></div>
             <div class="c"><div class="l">Telefone</div><div class="val"><%= v(e.fone) %></div></div>
             <div class="c c2"><div class="l">Nome / Nome Empresarial</div><div class="val"><%= v(e.nome) %></div></div>
             <div class="c"><div class="l">Município / Sigla UF</div><div class="val"><%= join([nfse.localEmissao, ufEmit], ' / ') %></div></div>
