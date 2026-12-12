@@ -165,9 +165,7 @@ class nfseController {
             return fail(res, err)
         }
     }
-}
 
-export default nfseControlle
     static async regeneratePdf(req: Req, res: FastifyReply) {
         try {
             const nfse = await regenerateNfsePdf(parseInt(req.params.id, 10))
@@ -178,3 +176,5 @@ export default nfseControlle
         }
     }
 }
+
+export default nfseController

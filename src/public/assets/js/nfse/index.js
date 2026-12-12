@@ -15,6 +15,7 @@ new Vue({
         notas: [],
         statusFilter: '',
         syncing: null,
+        regenerating: null,
     },
     computed: {
         expiresSoon() {
@@ -77,6 +78,19 @@ new Vue({
                 alert(err.response?.data?.message || 'Erro ao enviar o certificado.')
             } finally {
                 this.savingCert = false
+            }
+        },
+        async regeneratePdf(n) {
+            if (!confirm('Regerar o PDF desta NFS-e? O anexo atual da cobrança será substituído.')) return
+            this.regenerating = n.id
+            try {
+                const { data } = await __api__.post(`/api/nfse/${n.id}/pdf/regenerate`)
+                Object.assign(n, data)
+                alert('PDF regerado.')
+            } catch (err) {
+                alert(err.response?.data?.message || 'Erro ao regerar o PDF.')
+            } finally {
+                this.regenerating = null
             }
         },
         async sync(n) {

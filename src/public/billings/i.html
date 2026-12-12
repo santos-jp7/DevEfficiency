@@ -235,6 +235,7 @@
                                     <button v-if="n.status === 'autorizada'" class="btn btn-sm btn-outline-secondary" title="XML" @click="openNfseFile(n.id, 'xml')"><i class="fa-solid fa-code"></i></button>
                                     <button v-if="n.status === 'autorizada' && !n.cancelamento_solicitado_em" class="btn btn-sm btn-outline-dark" title="Emitir nota substituta (corrige a nota; a original é cancelada)" @click="openSubstituteModal(n)"><i class="fa-solid fa-right-left"></i></button>
                                     <button v-if="n.status === 'autorizada' && !n.cancelamento_solicitado_em" class="btn btn-sm btn-outline-danger" title="Cancelar NFS-e" @click="openCancelModal(n)"><i class="fa-solid fa-ban"></i></button>
+                                    <button v-if="n.status === 'autorizada'" class="btn btn-sm btn-outline-secondary" title="Regerar o PDF anexado (modelo oficial do Emissor Nacional)" :disabled="nfseRegenerating === n.id" @click="regenerateNfsePdf(n)"><i class="fa-solid" :class="nfseRegenerating === n.id ? 'fa-spinner fa-spin' : 'fa-file-arrow-down'"></i></button>
                                     <button v-if="n.status === 'processando' || n.cancelamento_solicitado_em" class="btn btn-sm btn-outline-warning" :disabled="nfseSyncing" @click="syncNfse(n)">
                                         <i class="fa-solid fa-rotate"></i> {{ nfseSyncing ? 'Verificando…' : 'Verificar' }}</button>
                                 </div>
