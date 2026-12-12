@@ -21,7 +21,7 @@ import { signDps } from './sign'
 import { buildCancelamentoXml, EVENTO_CANCELAMENTO, MOTIVOS_CANCELAMENTO, signPedRegEvento } from './events'
 import { createSefinClient, gunzipB64, normalizeMessages, SefinMessage, SefinResponse } from './sefinClient'
 import { parseNfseXml } from './parseNfse'
-import { danfsePdf, officialDanfse } from './danfse'
+import { danfsePdf } from './danfse'
 import { getCertificateInfo, getNfseSettings, ibscbsFromSettings, loadCertificate, nextDpsNumber, NfseSettings, settingsProblems } from './settings'
 
 export class NfseError extends Error {
@@ -734,18 +734,12 @@ export async function nfsePdf(nfseId: number) {
     return { nfse, pdf: await danfsePdf(nfse.xml_nfse, nfse.ambiente, await loadCertificate().catch(() => null)) }
 }
 
-// Refaz o PDF anexado à cobrança (ex.: notas emitidas antes do DANFSe oficial do ADN).
+// Refaz o PDF anexado à cobrança (ex.: notas emitidas antes de uma mudança no modelo do DANFSe).
 export async function regenerateNfsePdf(nfseId: number) {
     const nfse = await Nfse.findByPk(nfseId)
     if (!nfse || nfse.status !== 'autorizada' || !nfse.xml_nfse) throw new NfseError('Só NFS-e autorizada tem PDF.', 404)
     const billing = nfse.BillingId ? await Billing.findByPk(nfse.BillingId) : null
     if (!billing) throw new NfseError('A NFS-e não está ligada a uma cobrança.')
-    // Sem o DANFSe oficial não adianta trocar o anexo: mostra o motivo.
-    const cert = await loadCertificate().catch(() => null)
-    const chave = nfse.chave_acesso
-    if (!cert) throw new NfseError('Certificado da NFS-e não carregado.')
-    if (!chave || !(await officialDanfse.fetch(chave, nfse.ambiente, cert)))
-        throw new NfseError(`Não foi possível baixar o DANFSe oficial. ${officialDanfse.lastError || ''}`.trim(), 502)
     const old = nfse.BillingFileId
     const erro = await attachPdf(nfse, billing)
     if (erro) throw new NfseError(erro, 502)
