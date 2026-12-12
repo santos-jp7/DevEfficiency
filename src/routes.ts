@@ -340,6 +340,7 @@ const routes: FastifyPluginCallback = (instance, opts, next) => {
     instance.get('/nfse/:id', { preHandler: [isAuthed] }, nfseController.show as any)
     instance.get('/nfse/cancel-reasons', { preHandler: [isAuthed] }, nfseController.cancelReasons as any)
     instance.post('/nfse/:id/sync', { preHandler: [isAuthed] }, nfseController.sync as any)
+    instance.post('/nfse/:id/pdf/regenerate', { preHandler: [isAuthed] }, nfseController.regeneratePdf as any)
     instance.post('/nfse/:id/cancel', { preHandler: [isAuthed] }, nfseController.cancel as any)
     instance.get('/nfse/:id/substitute/draft', { preHandler: [isAuthed] }, nfseController.substituteDraft as any)
     instance.post('/nfse/:id/substitute', { preHandler: [isAuthed] }, nfseController.substitute as any)
