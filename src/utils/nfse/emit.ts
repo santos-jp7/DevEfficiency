@@ -433,7 +433,7 @@ async function syncPending(nfse: Nfse, client: ReturnType<typeof createSefinClie
 
 async function clientFor(ambiente: NfseSettings['ambiente']) {
     const cert = await loadCertificate()
-    return { cert, client: createSefinClient(ambiente, cert.pfx, cert.password) }
+    return { cert, client: createSefinClient(ambiente, cert.keyPem, cert.certPem) }
 }
 
 type Validated = ReturnType<typeof validateInput>
