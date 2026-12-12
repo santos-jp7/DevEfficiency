@@ -14,8 +14,10 @@ export interface SefinRequest {
     method: 'GET' | 'POST' | 'HEAD'
     url: string
     body?: unknown
-    pfx: Buffer
-    passphrase: string
+    // Chave e certificado em PEM (já extraídos do .pfx pelo node-forge). Não passamos o .pfx direto ao Node:
+    // o OpenSSL 3 recusa PFX com criptografia legada (RC2/3DES, comum em A1 ICP-Brasil) com o erro "unsupported".
+    key: string
+    cert: string
 }
 
 export interface SefinResponse {
@@ -36,7 +38,7 @@ const httpsTransport: SefinTransport = (req) =>
             req.url,
             {
                 method: req.method,
-                agent: new https.Agent({ pfx: req.pfx, passphrase: req.passphrase, keepAlive: false }),
+                agent: new https.Agent({ key: req.key, cert: req.cert, keepAlive: false }),
                 headers: {
                     Accept: 'application/json',
                     ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
@@ -97,10 +99,10 @@ export function normalizeMessages(list: any): SefinMessage[] {
         .filter((m: SefinMessage) => m.codigo || m.descricao)
 }
 
-export function createSefinClient(ambiente: Ambiente, pfx: Buffer, passphrase: string) {
+export function createSefinClient(ambiente: Ambiente, key: string, cert: string) {
     const base = SEFIN_BASE_URL[ambiente]
     const send = (method: SefinRequest['method'], path: string, body?: unknown) =>
-        transport({ method, url: `${base}${path}`, body, pfx, passphrase })
+        transport({ method, url: `${base}${path}`, body, key, cert })
 
     return {
         // POST /nfse — gera a NFS-e de forma síncrona a partir da DPS assinada.
