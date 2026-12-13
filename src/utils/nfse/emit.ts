@@ -23,7 +23,7 @@ import { signDps } from './sign'
 import { buildCancelamentoXml, EVENTO_CANCELAMENTO, MOTIVOS_CANCELAMENTO, signPedRegEvento } from './events'
 import { createSefinClient, gunzipB64, normalizeMessages, SefinMessage, SefinResponse } from './sefinClient'
 import { parseNfseXml } from './parseNfse'
-import { danfsePdf } from './danfse'
+import { danfsePdf, pdfRenderer, danfseHtml } from './danfse'
 import { getCertificateInfo, getNfseSettings, ibscbsFromSettings, loadCertificate, nextDpsNumber, NfseSettings, settingsProblems } from './settings'
 
 export class NfseError extends Error {
@@ -450,6 +450,45 @@ async function clientFor(ambiente: NfseSettings['ambiente']) {
 type Validated = ReturnType<typeof validateInput>
 
 // Reserva o número, monta e assina a DPS, grava a nota como "processando" e envia à Sefin.
+function dpsInputFor(settings: NfseSettings, v: Validated, tomador: DpsPessoa, numero: number, subst: DpsInput['subst'] | null): DpsInput {
+    return {
+        ambiente: settings.ambiente,
+        // Alguns segundos para trás: a Sefin rejeita dhEmi posterior ao processamento (E0008) se o relógio adiantar.
+        dhEmi: new Date(Date.now() - 30_000),
+        serie: settings.serie,
+        numero,
+        competencia: v.competencia,
+        cLocEmi: settings.municipio_ibge,
+        subst,
+        prestador: {
+            cnpj: settings.cnpj,
+            im: settings.im || null,
+            opSimpNac: settings.op_simples,
+            regApTribSN: settings.reg_ap_trib_sn,
+            regEspTrib: settings.reg_esp_trib,
+        },
+        tomador,
+        servico: {
+            cLocPrestacao: settings.municipio_ibge,
+            cTribNac: v.ctribnac,
+            cTribMun: v.ctribmun || null,
+            descricao: v.descricao,
+            cNBS: v.cnbs || null,
+            infoComplementar: v.info || null,
+            comExt: v.exterior?.comExt || null,
+        },
+        valores: {
+            vServ: v.valor,
+            tpRetISSQN: v.issRetido ? '2' : '1',
+            pAliq: v.pAliq,
+            pTotTribSN: settings.op_simples === '3' ? Number(String(settings.ptottribsn).replace(',', '.')) : null,
+            tribISSQN: v.exterior ? '3' : '1',
+            cPaisResult: v.exterior?.cPaisResult || null,
+        },
+        ibscbs: ibscbsFromSettings(settings),
+    }
+}
+
 async function createAndSend(params: {
     billingId: number
     settings: NfseSettings
@@ -481,42 +520,7 @@ async function createAndSend(params: {
         if (others) throw new NfseError(substitui ? 'Há uma NFS-e desta cobrança em processamento: use "Verificar" antes.' : 'Esta cobrança já tem NFS-e emitida ou em processamento.')
 
         const numero = await nextDpsNumber(settings, transaction, Nfse)
-        const xml = buildDpsXml({
-            ambiente: settings.ambiente,
-            // Alguns segundos para trás: a Sefin rejeita dhEmi posterior ao processamento (E0008) se o relógio adiantar.
-            dhEmi: new Date(Date.now() - 30_000),
-            serie: settings.serie,
-            numero,
-            competencia: v.competencia,
-            cLocEmi: settings.municipio_ibge,
-            subst: params.subst || null,
-            prestador: {
-                cnpj: settings.cnpj,
-                im: settings.im || null,
-                opSimpNac: settings.op_simples,
-                regApTribSN: settings.reg_ap_trib_sn,
-                regEspTrib: settings.reg_esp_trib,
-            },
-            tomador,
-            servico: {
-                cLocPrestacao: settings.municipio_ibge,
-                cTribNac: v.ctribnac,
-                cTribMun: v.ctribmun || null,
-                descricao: v.descricao,
-                cNBS: v.cnbs || null,
-                infoComplementar: v.info || null,
-                comExt: v.exterior?.comExt || null,
-            },
-            valores: {
-                vServ: v.valor,
-                tpRetISSQN: v.issRetido ? '2' : '1',
-                pAliq: v.pAliq,
-                pTotTribSN: settings.op_simples === '3' ? Number(String(settings.ptottribsn).replace(',', '.')) : null,
-                tribISSQN: v.exterior ? '3' : '1',
-                cPaisResult: v.exterior?.cPaisResult || null,
-            },
-            ibscbs: ibscbsFromSettings(settings),
-        })
+        const xml = buildDpsXml(dpsInputFor(settings, v, tomador, numero, params.subst || null))
         return Nfse.create(
             {
                 status: 'processando',
@@ -756,4 +760,34 @@ export async function regenerateNfsePdf(nfseId: number) {
     if (erro) throw new NfseError(erro, 502)
     if (old) await BillingFile.destroy({ where: { id: old } })
     return nfse.reload()
+}
+
+const xmlEsc = (t: unknown) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+// Prévia do DANFSe com os dados do formulário, sem enviar nada à Sefin: monta a DPS como na emissão e a embrulha numa
+// NFS-e fictícia (sem chave, número nem QR). Os dados do prestador vêm da última NFS-e autorizada, se houver.
+export async function previewNfse(billingId: number, input: EmitInput): Promise<Buffer> {
+    const draft = await nfseDraft(billingId)
+    const settings = await getNfseSettings()
+    const v = validateInput(input, settings, await Billing.findByPk(billingId))
+    const base = draft.tomador as DpsPessoa | null
+    if (!base && !v.exterior) throw new NfseError('Cobrança sem tomador.', 400, draft.problems)
+    const tomador: DpsPessoa = v.exterior
+        ? { documento: '', nome: v.exterior.nome || base?.nome || '', email: v.exterior.email || base?.email || null, exterior: v.exterior.exterior }
+        : (base as DpsPessoa)
+    const dps = buildDpsXml(dpsInputFor(settings, v, tomador, 0, null)).replace(/^<\?xml[^>]*>/, '')
+
+    const last = await Nfse.findOne({ where: { status: 'autorizada', ambiente: settings.ambiente }, order: [['id', 'DESC']] })
+    const lastXml = last?.xml_nfse || ''
+    const emit = lastXml.match(/<emit>[\s\S]*?<\/emit>/)?.[0] || `<emit><CNPJ>${settings.cnpj}</CNPJ>${settings.im ? `<IM>${xmlEsc(settings.im)}</IM>` : ''}</emit>`
+    const loc = (tag: string) => lastXml.match(new RegExp(`<${tag}>[^<]*</${tag}>`))?.[0] || ''
+    const xml =
+        '<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse"><infNFSe Id="NFS">' +
+        loc('xLocEmi') + loc('xLocPrestacao') + loc('xLocIncid') +
+        `<ambGer>2</ambGer><cStat>PRÉVIA</cStat>` +
+        emit +
+        `<valores><vLiq>${Number(v.valor).toFixed(2)}</vLiq></valores>` +
+        dps +
+        '</infNFSe></NFSe>'
+    return pdfRenderer.render(danfseHtml(xml, settings.ambiente, { preview: true }))
 }

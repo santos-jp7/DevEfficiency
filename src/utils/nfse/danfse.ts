@@ -72,18 +72,19 @@ function qrSvg(text: string): string {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg>`
 }
 
-export function danfseHtml(xmlNfse: string, ambiente: 'producao' | 'producao_restrita'): string {
+export function danfseHtml(xmlNfse: string, ambiente: 'producao' | 'producao_restrita', opts: { preview?: boolean } = {}): string {
     const nfse = parseNfseXml(xmlNfse)
     const template = fs.readFileSync(path.resolve('src', 'views', 'danfse.ejs'), 'utf-8')
     return ejs.render(template, {
         nfse,
         homologacao: ambiente !== 'producao',
+        preview: !!opts.preview,
         brl,
         formatDoc,
         formatDateTime,
         logo: nfseLogo(),
         consultaUrl: consultaPublicaUrl(nfse.chaveAcesso),
-        qrCode: qrSvg(consultaPublicaUrl(nfse.chaveAcesso)),
+        qrCode: opts.preview ? '' : qrSvg(consultaPublicaUrl(nfse.chaveAcesso)),
         chaveFormatada: nfse.chaveAcesso.replace(/(.{4})/g, '$1 ').trim(),
     })
 }

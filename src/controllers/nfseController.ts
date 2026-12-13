@@ -6,6 +6,7 @@ import {
     emitNfseForBilling,
     nfseDraft,
     nfsePdf,
+    previewNfse,
     regenerateNfsePdf,
     substituteNfse,
     substitutionDraft,
@@ -85,6 +86,17 @@ class nfseController {
     static async draft(req: Req, res: FastifyReply) {
         try {
             return res.send(await nfseDraft(parseInt(req.params.id, 10)))
+        } catch (err) {
+            return fail(res, err)
+        }
+    }
+
+    static async preview(req: Req, res: FastifyReply) {
+        try {
+            const pdf = await previewNfse(parseInt(req.params.id, 10), (req.body || {}) as any)
+            res.header('Content-Type', 'application/pdf')
+            res.header('Content-Disposition', 'inline; filename=previa-nfse.pdf')
+            return res.send(pdf)
         } catch (err) {
             return fail(res, err)
         }
