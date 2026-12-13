@@ -19,6 +19,7 @@ const dashboard = new Vue({
             },
         },
         recentsOs: [],
+        monthLabel: new Date().toLocaleDateString('pt-BR', { month: 'long' }),
         fixedProjects: [],
         metrics: {
             os: {
@@ -32,6 +33,8 @@ const dashboard = new Vue({
             },
             commissions: { count: 0, value: 0, overdue_count: 0, overdue_value: 0 },
             receivable_total: 0,
+            // Mês atual: a receber (vencimento no mês) e recebido (pagamento no mês).
+            month: { receivable: 0, receivable_count: 0, received: 0, received_count: 0, total: 0 },
             subscriptions: {
                 total_active: 0,
                 mrr: 0,
@@ -132,6 +135,18 @@ const dashboard = new Vue({
                 this.metrics.commissions.overdue_count = overdueCommissions.length
                 this.metrics.commissions.overdue_value = sumOf(overdueCommissions)
                 this.metrics.receivable_total = this.metrics.billings.pending_value + this.metrics.commissions.value
+
+                // Mês atual: em aberto com vencimento no mês (clientes + comissões) e pagas no mês.
+                const monthStart = moment().startOf('month')
+                const monthEnd = moment().endOf('month')
+                const inMonth = (d) => d && moment.utc(d).isBetween(monthStart, monthEnd, 'day', '[]')
+                const dueThisMonth = openBillings.filter((b) => inMonth(b.due_date))
+                const paidThisMonth = billings.filter((b) => b.status === 'pago' && inMonth(b.payment_date))
+                this.metrics.month.receivable = sumOf(dueThisMonth)
+                this.metrics.month.receivable_count = dueThisMonth.length
+                this.metrics.month.received = paidThisMonth.reduce((sum, b) => sum + parseFloat(b.paid_value || b.total_value || 0), 0)
+                this.metrics.month.received_count = paidThisMonth.length
+                this.metrics.month.total = this.metrics.month.received + this.metrics.month.receivable
 
                 // Overdue billings (pendente + due_date < today)
                 const today = moment().startOf('day')
