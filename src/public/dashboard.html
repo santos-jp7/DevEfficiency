@@ -44,14 +44,14 @@
 
         <!-- Row 1: Core KPIs -->
         <div class="row g-3 mb-3">
-            <div class="col-md-3">
+            <div class="col-md-6 col-xl-4">
                 <div class="cx-kpi cx-kpi--brand">
                     <div class="cx-kpi__label">Ordens de Serviço</div>
                     <div class="cx-kpi__value">{{ metrics.os.total_open }}</div>
                     <div class="cx-kpi__sub">{{ metrics.os.in_progress }} em correções<span v-if="metrics.os.backlog"> · {{ metrics.os.backlog }} em backlog</span></div>
                 </div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-6 col-xl-4">
                 <div class="cx-kpi cx-kpi--amber">
                     <div class="cx-kpi__label">Total a Receber</div>
                     <div class="cx-kpi__value">{{ metrics.receivable_total | currency }}</div>
@@ -61,14 +61,31 @@
                     </div>
                 </div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-6 col-xl-4">
+                <div class="cx-kpi cx-kpi--amber">
+                    <div class="cx-kpi__label">A Receber no Mês</div>
+                    <div class="cx-kpi__value">{{ metrics.month.receivable | currency }}</div>
+                    <div class="cx-kpi__sub">{{ metrics.month.receivable_count }} cobrança(s) com vencimento em {{ monthLabel }}</div>
+                </div>
+            </div>
+            <div class="col-md-6 col-xl-4">
+                <div class="cx-kpi cx-kpi--green">
+                    <div class="cx-kpi__label">Recebíveis do Mês</div>
+                    <div class="cx-kpi__value">{{ metrics.month.total | currency }}</div>
+                    <div class="cx-kpi__sub">
+                        <span class="text-cx-green">Recebido {{ metrics.month.received | currency }} ({{ metrics.month.received_count }})</span>
+                        · A receber {{ metrics.month.receivable | currency }}
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 col-xl-4">
                 <div class="cx-kpi cx-kpi--cyan">
                     <div class="cx-kpi__label">Recorrência Mensal</div>
                     <div class="cx-kpi__value">{{ metrics.subscriptions.mrr | currency }}</div>
                     <div class="cx-kpi__sub">{{ metrics.subscriptions.total_active }} assinaturas ativas</div>
                 </div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-6 col-xl-4">
                 <div class="cx-kpi" :class="metrics.cashFlow.balance >= 0 ? 'cx-kpi--green' : 'cx-kpi--red'">
                     <div class="cx-kpi__label">Fluxo de Caixa (Mês)</div>
                     <div class="cx-kpi__value" :class="metrics.cashFlow.balance >= 0 ? 'text-cx-green' : 'text-cx-red'">{{ metrics.cashFlow.balance | currency }}</div>
