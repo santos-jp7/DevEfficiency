@@ -18,6 +18,7 @@ const app = new Vue({
         nfses: [],
         nfseDraft: null,
         nfseForm: { exterior: {} },
+        nfsePreviewing: false,
         nfseMode: 'emitir', // emitir | substituir
         nfseTarget: null, // nota substituída
         nfseCancel: null,
@@ -155,6 +156,25 @@ const app = new Vue({
                 alert([d?.message || 'Erro ao cancelar a NFS-e.', ...(Array.isArray(d?.details) ? d.details : [])].join('\n'))
             } finally {
                 this.nfseEmitting = false
+            }
+        },
+        async previewNfse() {
+            const ext = this.nfseForm.exterior
+            const win = window.open('', '_blank')
+            this.nfsePreviewing = true
+            try {
+                const body = { ...this.nfseForm, exterior: ext.ativo ? { ...ext, cPais: String(ext.cPais || '').toUpperCase() } : null }
+                const { data } = await __api__.post(`/api/billings/${this.id}/nfse/preview`, body, { responseType: 'blob' })
+                const url = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }))
+                if (win) win.location.href = url
+                else window.open(url, '_blank')
+            } catch (err) {
+                if (win) win.close()
+                let d = err.response?.data
+                if (d instanceof Blob) d = JSON.parse(await d.text().catch(() => '{}') || '{}')
+                alert([d?.message || 'Erro ao gerar a prévia.', ...(Array.isArray(d?.details) ? d.details : [])].join('\n'))
+            } finally {
+                this.nfsePreviewing = false
             }
         },
         async emitNfse() {

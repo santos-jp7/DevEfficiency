@@ -348,6 +348,7 @@ const routes: FastifyPluginCallback = (instance, opts, next) => {
     instance.get('/nfse/:id/pdf', { preHandler: [isAuthed] }, nfseController.pdf as any)
     instance.get('/billings/:id/nfse/draft', { preHandler: [isAuthed] }, nfseController.draft as any)
     instance.post('/billings/:id/nfse', { preHandler: [isAuthed] }, nfseController.emit as any)
+    instance.post('/billings/:id/nfse/preview', { preHandler: [isAuthed] }, nfseController.preview as any)
 
     instance.put('/billing-protocols/:id', { preHandler: [isAuthed] }, billingProtocolController.update)
 

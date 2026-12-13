@@ -574,6 +574,8 @@
                     </div>
                     <div class="modal-footer">
                         <button class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button>
+                        <button class="btn btn-outline-dark" :disabled="nfsePreviewing || descricaoFinal.length > 2000" @click="previewNfse">
+                            <i class="fa-solid" :class="nfsePreviewing ? 'fa-spinner fa-spin' : 'fa-eye'"></i> {{ nfsePreviewing ? 'Gerando prévia…' : 'Pré-visualizar' }}</button>
                         <button class="btn btn-dark" :disabled="nfseEmitting || (nfseDraft.problems || []).length > 0 || descricaoFinal.length > 2000" @click="emitNfse">
                             {{ nfseEmitting ? 'Enviando à Sefin…' : (nfseMode === 'emitir' ? 'Emitir NFS-e' : 'Emitir substituta') }}</button>
                     </div>

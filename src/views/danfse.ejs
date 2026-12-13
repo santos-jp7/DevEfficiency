@@ -20,7 +20,7 @@
     const cNBS = d.cNBS ? String(d.cNBS).replace(/^(\d)(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3.$4') : null
     const cep = (c) => (c ? String(c).replace(/^(\d{5})(\d{3})$/, '$1$2') : null)
     const ufEmit = ee.uf || null
-    const situacao = { '100': 'NFS-e Gerada', '101': 'NFS-e de Substituição Gerada', '102': 'NFS-e de Decisão Judicial', '103': 'NFS-e Avulsa' }[nfse.cStat] || v(nfse.cStat)
+    const situacao = preview ? 'Prévia (não emitida)' : { '100': 'NFS-e Gerada', '101': 'NFS-e de Substituição Gerada', '102': 'NFS-e de Decisão Judicial', '103': 'NFS-e Avulsa' }[nfse.cStat] || v(nfse.cStat)
     const emitenteTipo = { '1': 'Prestador', '2': 'Tomador', '3': 'Intermediário' }[d.tpEmit] || '-'
     const simples = { '1': 'Não Optante', '2': 'Optante - Microempreendedor Individual (MEI)', '3': 'Optante - Microempresa ou Empresa de Pequeno Porte (ME/EPP)' }[d.opSimpNac] || '-'
     const regApur = {
@@ -69,12 +69,12 @@
 </head>
 <body>
 <div class="page">
-    <% if (homologacao) { %><div class="watermark">SEM VALOR FISCAL<br />AMBIENTE DE TESTES</div><% } %>
+    <% if (preview) { %><div class="watermark">PRÉVIA<br />SEM VALOR FISCAL</div><% } else if (homologacao) { %><div class="watermark">SEM VALOR FISCAL<br />AMBIENTE DE TESTES</div><% } %>
     <div class="frame">
         <div class="head">
             <div><% if (logo) { %><img src="<%= logo %>" alt="NFS-e" /><% } %></div>
             <div class="t">DANFSe v2.0<br />Documento Auxiliar da NFS-e</div>
-            <div class="m">Município: <%= join([nfse.localEmissao, ufEmit].filter(Boolean).length ? [nfse.localEmissao, ufEmit] : [null], ' - ') %>
+            <div class="m">Município: <%= [nfse.localEmissao, ufEmit].filter(Boolean).join(' - ') || '-' %>
                 <small>Ambiente Gerador: <%= v(nfse.ambGer) %></small>
                 <small>Tipo de Ambiente: <%= v(d.tpAmb) %></small>
             </div>
@@ -86,14 +86,14 @@
                 <div class="c"><div class="l">NÚMERO DA NFS-e</div><div class="val"><%= v(nfse.numero) %></div></div>
                 <div class="c"><div class="l">COMPETÊNCIA DA NFS-e</div><div class="val"><%= formatDateTime(d.competencia) %></div></div>
                 <div class="c"><div class="l">DATA E HORA DA EMISSÃO DA NFS-e</div><div class="val"><%= formatDateTime(nfse.dhProc, true) %></div></div>
-                <div class="c"><div class="l">NÚMERO DA DPS</div><div class="val"><%= v(d.numero) %></div></div>
+                <div class="c"><div class="l">NÚMERO DA DPS</div><div class="val"><%= preview ? '-' : v(d.numero) %></div></div>
                 <div class="c"><div class="l">SÉRIE DA DPS</div><div class="val"><%= v(d.serie) %></div></div>
                 <div class="c"><div class="l">DATA E HORA DA EMISSÃO DA DPS</div><div class="val"><%= formatDateTime(d.dhEmi, true) %></div></div>
                 <div class="c hl"><div class="l">EMITENTE DA NFS-e</div><div class="val"><%= emitenteTipo %></div></div>
                 <div class="c"><div class="l">SITUAÇÃO DA NFS-e</div><div class="val"><%= situacao %></div></div>
                 <div class="c"><div class="l">FINALIDADE</div><div class="val"><%= g.finNFSe === '0' ? 'NFS-e regular' : '-' %></div></div>
             </div>
-            <div class="qr"><%- qrCode %>A autenticidade desta NFS-e pode ser verificada pela leitura deste código QR ou pela consulta da chave de acesso no portal nacional da NFS-e</div>
+            <div class="qr"><% if (!preview) { %><%- qrCode %>A autenticidade desta NFS-e pode ser verificada pela leitura deste código QR ou pela consulta da chave de acesso no portal nacional da NFS-e<% } %></div>
         </div>
 
         <div class="sec grid">
