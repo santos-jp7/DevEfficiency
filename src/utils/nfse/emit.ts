@@ -14,6 +14,8 @@ import Protocol from '../../models/Protocol'
 import Protocol_register from '../../models/Protocol_register'
 import Protocol_product from '../../models/Protocol_product'
 import Product from '../../models/Product'
+import Service_order from '../../models/Service_order'
+import Subscription from '../../models/Subscription'
 import Nfse from '../../models/Nfse'
 import CloudFlareR2 from '../../providers/CloudFlareR2'
 import { buildDpsId, buildDpsXml, DpsExterior, DpsInput, DpsPessoa, isValidCnpj, isValidCpf, onlyDigits, todayBR } from './dps'
@@ -39,7 +41,7 @@ async function loadBilling(id: number) {
             Supplier,
             {
                 model: BillingProtocol,
-                include: [{ model: Protocol, include: [Protocol_register, { model: Protocol_product, include: [Product] }] }],
+                include: [{ model: Protocol, include: [Protocol_register, { model: Protocol_product, include: [Product] }, Service_order, Subscription] }],
             },
         ],
     })
@@ -105,23 +107,32 @@ function resolveTomador(billing: any): { tomador: DpsPessoa | null; problems: st
 
 const brl = (v: unknown) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
-// Descrição a partir da cobrança: registros (serviços e despesas) e produtos dos protocolos. Os valores de cada item
-// só aparecem quando somam o valor da cobrança (numa parcela, os itens não batem com o valor da nota).
+// Título de cada protocolo da cobrança, com o número da origem:
+//   O.S 721 - <assunto da OS> | Assinatura 15 - <nome da assinatura> | Protocolo 445 - <observação do protocolo avulso>.
+// No avulso sem observação, usa as descrições dos registros/produtos.
+export function protocolTitle(p: any): string {
+    const clean = (t: unknown) => String(t ?? '').replace(/\s+/g, ' ').trim()
+    if (p.Service_order) return `O.S ${p.Service_order.id} - ${clean(p.Service_order.subject)}`
+    if (p.Subscription) return `Assinatura ${p.Subscription.id} - ${clean(p.Subscription.name)}`
+    const note = clean(String(p.notes ?? '').split('\n')[0])
+    const itens = [
+        ...(p.Protocol_registers || []).filter((r: any) => r.description && r.type !== 'Despesa').map((r: any) => clean(r.description)),
+        ...(p.Protocol_products || []).map((pp: any) => clean(pp.Product?.description)).filter(Boolean),
+    ]
+    return `Protocolo ${p.id}${note || itens.length ? ` - ${note || itens.join(', ')}` : ''}`
+}
+
+// Descrição a partir da cobrança: uma linha por protocolo (O.S, assinatura ou avulso). O valor de cada linha
+// só aparece quando a soma bate com o valor da cobrança.
 function defaultDescription(billing: any, settings: NfseSettings): string {
     const items: { text: string; value: number }[] = []
     for (const bp of billing.BillingProtocols || []) {
-        const p = bp.Protocol
-        if (!p) continue
-        for (const r of p.Protocol_registers || []) {
-            if (!r.description) continue
-            items.push({ text: r.type === 'Despesa' ? `${r.description} (reembolso de despesa)` : r.description, value: Number(r.value) || 0 })
-        }
-        for (const pp of p.Protocol_products || [])
-            if (pp.Product?.description) items.push({ text: pp.Product.description, value: Number(pp.value) || 0 })
+        if (!bp.Protocol) continue
+        items.push({ text: protocolTitle(bp.Protocol), value: Number(bp.value) || 0 })
     }
     const sum = Math.round(items.reduce((a, i) => a + i.value, 0) * 100) / 100
     const withValues = items.length > 0 && Math.abs(sum - Number(billing.total_value || 0)) < 0.01
-    const lines = items.map((i) => `- ${String(i.text).trim()}${withValues ? ` — ${brl(i.value)}` : ''}`)
+    const lines = items.map((i) => `- ${i.text}${withValues ? ` — ${brl(i.value)}` : ''}`)
     const header = settings.descricao_padrao ? `${settings.descricao_padrao}\n` : ''
     const body = lines.length ? lines.join('\n') : `Serviços prestados conforme cobrança #${billing.id}.`
     return (header + body).slice(0, 2000)

@@ -197,11 +197,8 @@ test('emissão autorizada: DPS no leiaute oficial, PDF anexado e cobrança fatur
     assert.equal(r.code, 200)
     assert.deepEqual(r.body.problems, [])
     assert.equal(r.body.defaults.valor, 1500)
-    // Descrição a partir dos registros e produtos; com valores porque somam o valor da cobrança.
-    assert.equal(
-        r.body.defaults.descricao,
-        '- Desenvolvimento do módulo de relatórios — R$\u00a01.400,00\n- Hospedagem (reembolso de despesa) — R$\u00a0100,00',
-    )
+    // Uma linha por protocolo (avulso: registros de serviço); com valor porque soma o valor da cobrança.
+    assert.match(r.body.defaults.descricao, /^- Protocolo \d+ - Desenvolvimento do módulo de relatórios — R\$\u00a01\.500,00$/)
     assert.ok(r.body.warnings.some((w) => /despesas/.test(w)), 'avisa das despesas incluídas no valor')
     assert.equal(r.body.tomador.documento, '11444777000161')
 
